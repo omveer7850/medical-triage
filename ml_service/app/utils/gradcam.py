@@ -5,6 +5,7 @@ import cv2
 import io
 import base64
 from PIL import Image
+from app.utils.image_processor import get_transforms
 
 class GradCAM:
     """Computes Gradient-weighted Class Activation Mapping (Grad-CAM) for a target layer in PyTorch."""
@@ -29,7 +30,7 @@ class GradCAM:
         self.model.zero_grad()
         output = self.model(input_tensor)
         
-        # Target score for class_idx
+        # Target score for class_idx (unnormalized logit)
         score = output[0, class_idx]
         score.backward(retain_graph=True)
         
@@ -70,11 +71,10 @@ def generate_gradcam_overlay(image_bytes: bytes, model: torch.nn.Module, target_
             
         h, w, _ = orig_img.shape
         
-        # 2. Get input tensor and run model
-        # Use torchvision transform matching the model requirements
-        from app.utils.image_processor import xray_transforms
+        # 2. Get input tensor using domain-specific transforms
+        transforms_fn = get_transforms(scan_type)
         pil_img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-        input_tensor = xray_transforms(pil_img).unsqueeze(0)
+        input_tensor = transforms_fn(pil_img).unsqueeze(0)
         
         # Put model in eval mode for inference but ensure grads are kept
         model.eval()
@@ -127,11 +127,9 @@ def generate_mock_heatmap(image_bytes: bytes, scan_type: str = "xray", target_cl
         
         # 1. Content-Aware Targeting Logic
         if scan_type == "teeth":
-            # Convert to HSV color space for dental color analysis
             hsv = cv2.cvtColor(orig_img, cv2.COLOR_BGR2HSV)
             
             if "gingivitis" in target_class_lower or "ulcer" in target_class_lower:
-                # Find red/inflamed regions (gum lines)
                 lower_red1 = np.array([0, 50, 50])
                 upper_red1 = np.array([10, 255, 255])
                 lower_red2 = np.array([170, 50, 50])
@@ -143,7 +141,6 @@ def generate_mock_heatmap(image_bytes: bytes, scan_type: str = "xray", target_cl
                 mask = color_mask.astype(np.float32) / 255.0
                 
             elif "caries" in target_class_lower or "calculus" in target_class_lower or "discoloration" in target_class_lower:
-                # Find dark/brownish/yellowish regions (plaque or cavities)
                 lower_yellow = np.array([10, 40, 20])
                 upper_yellow = np.array([30, 255, 220])
                 lower_dark = np.array([0, 0, 0])
@@ -154,22 +151,18 @@ def generate_mock_heatmap(image_bytes: bytes, scan_type: str = "xray", target_cl
                 color_mask = cv2.bitwise_or(mask_y, mask_d)
                 mask = color_mask.astype(np.float32) / 255.0
             else:
-                # Find dark shadows/gaps between teeth
                 gray = cv2.cvtColor(orig_img, cv2.COLOR_BGR2GRAY)
                 _, thresh = cv2.threshold(gray, 40, 255, cv2.THRESH_BINARY_INV)
                 mask = thresh.astype(np.float32) / 255.0
                 
         elif scan_type == "skin":
-            # Skin lesions are darker spots on lighter skin
             gray = cv2.cvtColor(orig_img, cv2.COLOR_BGR2GRAY)
             blur = cv2.GaussianBlur(gray, (5, 5), 0)
             _, thresh = cv2.threshold(blur, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
             mask = thresh.astype(np.float32) / 255.0
             
         elif scan_type == "xray":
-            # Chest X-rays: lung consolidation white opaque fields
             gray = cv2.cvtColor(orig_img, cv2.COLOR_BGR2GRAY)
-            # Create a simple lung field mask to restrict highlights to lungs
             lung_mask = np.zeros((h, w), dtype=np.float32)
             cv2.ellipse(lung_mask, (int(w * 0.25), int(h * 0.5)), (int(w * 0.18), int(h * 0.32)), 0, 0, 360, 1.0, -1)
             cv2.ellipse(lung_mask, (int(w * 0.75), int(h * 0.5)), (int(w * 0.18), int(h * 0.32)), 0, 0, 360, 1.0, -1)
@@ -194,18 +187,15 @@ def generate_mock_heatmap(image_bytes: bytes, scan_type: str = "xray", target_cl
                     _, _, bbox_w, bbox_h = cv2.boundingRect(largest_contour)
                     target_radius = max(bbox_w, bbox_h, int(min(w, h) * 0.15))
                     
-        # Apply smooth Gaussian blur
         heat_mask = np.zeros((h, w), dtype=np.float32)
         cv2.circle(heat_mask, target_center, target_radius, 1.0, -1)
         
-        blur_k = int(min(w, h) * 0.38) | 1  # odd size
+        blur_k = int(min(w, h) * 0.38) | 1
         heat_mask = cv2.GaussianBlur(heat_mask, (blur_k, blur_k), 0)
         
-        # Normalize
         heat_mask = heat_mask - heat_mask.min()
         heat_mask = heat_mask / (heat_mask.max() + 1e-8)
         
-        # 3. Apply color map and blend
         heatmap = cv2.applyColorMap(np.uint8(255 * heat_mask), cv2.COLORMAP_JET)
         overlay = cv2.addWeighted(orig_img, 0.6, heatmap, 0.4, 0)
         

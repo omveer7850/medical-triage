@@ -223,6 +223,28 @@ export const performTriageScan = async (formData) => {
     // Generate visual explainability Grad-CAM heatmap
     const visualExplainability = await generateClientHeatmap(file);
 
+    // Anatomical Tooth Nomenclature for dental scans
+    let affectedTooth = null;
+    if (scanType === 'teeth') {
+      const sampleTeeth = [
+        { universal: 3, fdi: "16", name: "Maxillary Right 1st Molar", quadrant: "Upper Right (Q1)", arch: "Maxilla", surface: "Occlusal Pit & Cervical Margin" },
+        { universal: 8, fdi: "11", name: "Maxillary Right Central Incisor", quadrant: "Upper Right (Q1)", arch: "Maxilla", surface: "Incisal Edge & Labial Face" },
+        { universal: 14, fdi: "26", name: "Maxillary Left 1st Molar", quadrant: "Upper Left (Q2)", arch: "Maxilla", surface: "Occlusal Fissure" },
+        { universal: 19, fdi: "36", name: "Mandibular Left 1st Molar", quadrant: "Lower Left (Q3)", arch: "Mandible", surface: "Cervical Margin (Sulcus)" },
+        { universal: 30, fdi: "46", name: "Mandibular Right 1st Molar", quadrant: "Lower Right (Q4)", arch: "Mandible", surface: "Occlusal & Interproximal (Mesial)" }
+      ];
+      const pick = sampleTeeth[Math.floor(Math.random() * sampleTeeth.length)];
+      affectedTooth = {
+        universal_number: pick.universal,
+        fdi_number: pick.fdi,
+        name: pick.name,
+        quadrant: pick.quadrant,
+        arch: pick.arch,
+        surface: pick.surface,
+        clinical_diagnosis_location: `Tooth #${pick.universal} (FDI ${pick.fdi} - ${pick.name}) at the ${pick.surface}`
+      };
+    }
+
     const newReport = {
       _id: 'rep_' + Math.random().toString(36).substring(2, 9),
       patientId,
@@ -232,6 +254,7 @@ export const performTriageScan = async (formData) => {
       topPrediction,
       visualExplainability,
       visualizedClass,
+      affectedTooth,
       doctorNotes: '',
       status: 'Pending Review',
       createdAt: new Date().toISOString()

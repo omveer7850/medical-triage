@@ -7,5 +7,6 @@ class Settings:
     
     CHEXNET_WEIGHTS_PATH: str = os.getenv("CHEXNET_WEIGHTS_PATH", "weights/chexnet.pth")
     SKIN_WEIGHTS_PATH: str = os.getenv("SKIN_WEIGHTS_PATH", "weights/skin_model.pth")
+    TEETH_WEIGHTS_PATH: str = os.getenv("TEETH_WEIGHTS_PATH", "weights/teeth_model.pth")
 
 settings = Settings()

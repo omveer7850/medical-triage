@@ -219,6 +219,56 @@ export default function TeethTriage({ onScanComplete }) {
                 </div>
               </div>
 
+              {/* Anatomical Tooth Nomenclature Localization */}
+              {(result.affected_tooth || result.affectedTooth) && (() => {
+                const tooth = result.affected_tooth || result.affectedTooth;
+                return (
+                  <div style={{ 
+                    marginTop: '20px', 
+                    padding: '16px', 
+                    borderRadius: '10px', 
+                    background: 'rgba(245, 158, 11, 0.08)', 
+                    border: '1px solid rgba(245, 158, 11, 0.3)' 
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                      <h4 style={{ color: '#fbbf24', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span>🦷</span> Anatomical Tooth Location (Nomenclature)
+                      </h4>
+                      <span style={{ 
+                        fontSize: '11px', 
+                        fontWeight: '700', 
+                        padding: '3px 8px', 
+                        borderRadius: '12px', 
+                        background: 'rgba(245, 158, 11, 0.2)', 
+                        color: '#fbbf24' 
+                      }}>
+                        Universal #{tooth.universal_number} | FDI {tooth.fdi_number}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '15px', fontWeight: '600', color: '#fff', marginBottom: '4px' }}>
+                      {tooth.name}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '13px', color: 'var(--color-text-secondary)', marginTop: '8px' }}>
+                      <div><strong style={{ color: '#e2e8f0' }}>Quadrant:</strong> {tooth.quadrant}</div>
+                      <div><strong style={{ color: '#e2e8f0' }}>Arch:</strong> {tooth.arch}</div>
+                      <div style={{ gridColumn: 'span 2' }}>
+                        <strong style={{ color: '#e2e8f0' }}>Affected Surface:</strong> {tooth.surface}
+                      </div>
+                    </div>
+                    <div style={{ 
+                      marginTop: '10px', 
+                      padding: '8px 10px', 
+                      borderRadius: '6px', 
+                      background: 'rgba(0,0,0,0.25)', 
+                      fontSize: '12px', 
+                      color: '#fef3c7' 
+                    }}>
+                      📍 <strong>Mask2Former Localization:</strong> {tooth.clinical_diagnosis_location}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Predictions Summary */}
               <div style={{ marginTop: '24px' }}>
                 <h4 style={{ marginBottom: '12px' }}>Diagnostic Probabilities</h4>

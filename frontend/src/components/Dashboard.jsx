@@ -307,6 +307,44 @@ export default function Dashboard() {
                 </div>
               )}
 
+              {/* Dental Tooth Nomenclature & Location Display */}
+              {(selectedReport.affectedTooth || selectedReport.affected_tooth) && (() => {
+                const tooth = selectedReport.affectedTooth || selectedReport.affected_tooth;
+                return (
+                  <div style={{ 
+                    marginBottom: '20px', 
+                    padding: '14px', 
+                    borderRadius: '8px', 
+                    background: 'rgba(245, 158, 11, 0.08)', 
+                    border: '1px solid rgba(245, 158, 11, 0.3)' 
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                      <h4 style={{ color: '#fbbf24', margin: 0, fontSize: '14px' }}>
+                        🦷 Anatomical Tooth Location (Nomenclature)
+                      </h4>
+                      <span style={{ 
+                        fontSize: '11px', 
+                        fontWeight: '700', 
+                        padding: '2px 6px', 
+                        borderRadius: '10px', 
+                        background: 'rgba(245, 158, 11, 0.2)', 
+                        color: '#fbbf24' 
+                      }}>
+                        Universal #{tooth.universal_number} | FDI {tooth.fdi_number}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '14px', fontWeight: '600', color: '#fff', marginBottom: '4px' }}>
+                      {tooth.name}
+                    </div>
+                    <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: '1.5' }}>
+                      <div><strong>Quadrant:</strong> {tooth.quadrant} &bull; <strong>Arch:</strong> {tooth.arch}</div>
+                      <div><strong>Surface:</strong> {tooth.surface}</div>
+                      <div style={{ color: '#fef3c7', marginTop: '4px' }}>📍 {tooth.clinical_diagnosis_location}</div>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Predictions Table */}
               <div style={{ marginBottom: '20px' }}>
                 <h4 style={{ marginBottom: '10px' }}>AI Prediction Probabilities</h4>

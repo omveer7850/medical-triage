@@ -198,6 +198,7 @@ router.post('/triage/scan', upload.single('image'), async (req, res) => {
       },
       visualExplainability: mlResult.visual_explainability,
       visualizedClass: mlResult.visualized_class,
+      affectedTooth: mlResult.affected_tooth || null,
       status: 'Pending Review',
       createdAt: new Date()
     };

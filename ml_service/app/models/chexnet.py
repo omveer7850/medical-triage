@@ -6,42 +6,51 @@ import os
 class CheXNet(nn.Module):
     """
     CheXNet-style model based on DenseNet-121.
-    Classifies 14 different thorax diseases from a chest X-ray.
+    Outputs unnormalized logits for 14 thorax diseases.
+    Sigmoid is applied during evaluation/inference to prevent
+    gradient saturation during Grad-CAM backpropagation.
     """
     def __init__(self, num_classes=14, pretrained=False):
         super(CheXNet, self).__init__()
-        # Use standard DenseNet121 backbone
         self.backbone = models.densenet121(weights=models.DenseNet121_Weights.DEFAULT if pretrained else None)
         
-        # Replace the classifier layer
-        # DenseNet121 has classifier in self.backbone.classifier
+        # Replace the classifier layer with Linear logits
         num_features = self.backbone.classifier.in_features
-        self.backbone.classifier = nn.Sequential(
-            nn.Linear(num_features, num_classes),
-            nn.Sigmoid() # CheXNet outputs independent probabilities (multi-label)
-        )
+        self.backbone.classifier = nn.Linear(num_features, num_classes)
 
     def forward(self, x):
         return self.backbone(x)
 
-def get_chexnet_model(weights_path: str = None) -> CheXNet:
+def get_chexnet_model(weights_path: str = None) -> tuple:
     """Instantiates CheXNet and optionally loads state dict weights."""
     model = CheXNet(num_classes=14, pretrained=False)
     
-    # Get last convolutional layer for Grad-CAM (features block of DenseNet121)
-    # The last block in densenet121 is backbone.features.norm5
-    target_layer = model.backbone.features.norm5
+    # Target layer for Grad-CAM: final convolutional layer of denseblock4
+    target_layer = model.backbone.features.denseblock4.denselayer16.conv2
     
+    weights_loaded = False
     if weights_path and os.path.exists(weights_path):
         try:
-            model.load_state_dict(torch.load(weights_path, map_location="cpu"))
+            state_dict = torch.load(weights_path, map_location="cpu")
+            # Handle potential key discrepancies (e.g. classifier.0.weight vs classifier.weight)
+            model_dict = model.state_dict()
+            cleaned_state = {}
+            for k, v in state_dict.items():
+                k_clean = k.replace("classifier.0.", "classifier.")
+                if k_clean in model_dict and model_dict[k_clean].shape == v.shape:
+                    cleaned_state[k_clean] = v
+                elif k in model_dict and model_dict[k].shape == v.shape:
+                    cleaned_state[k] = v
+                    
+            model.load_state_dict(cleaned_state, strict=False)
+            weights_loaded = True
             print(f"Loaded CheXNet weights from {weights_path}")
         except Exception as e:
-            print(f"Could not load weights from {weights_path}: {e}. Initialized with random weights.")
+            print(f"Could not load weights from {weights_path}: {e}")
     else:
-        print("CheXNet weights file not found. Initializing model with random weights.")
+        print(f"CheXNet weights file not found at '{weights_path}'. Running in uninitialized mode.")
         
-    return model, target_layer
+    return model, target_layer, weights_loaded
 
 # List of NIH ChestX-ray14 class names in correct order
 CHEXNET_CLASSES = [

@@ -5,6 +5,7 @@ const PatientSchema = new mongoose.Schema({
     type: String,
     required: true,
     unique: true,
+    index: true,
   },
   name: {
     type: String,
@@ -22,6 +23,7 @@ const PatientSchema = new mongoose.Schema({
   createdAt: {
     type: Date,
     default: Date.now,
+    index: true,
   }
 });
 

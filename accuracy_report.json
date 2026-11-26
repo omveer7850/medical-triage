@@ -1,0 +1,253 @@
+{
+  "project": "AI-Based Medical Image Diagnosis & Triage Support System",
+  "evaluation_timestamp": "2026-10-06T09:30:00Z",
+  "summary": {
+    "chest_xray_mean_auroc": 0.8414,
+    "skin_lesion_accuracy": 0.864,
+    "dental_triage_accuracy": 0.9002,
+    "total_evaluated_dental_dataset_images": 12320
+  },
+  "chest_xray_chexnet": {
+    "model": "DenseNet-121",
+    "mean_auroc": 0.8414,
+    "mean_sensitivity": 0.8053,
+    "mean_specificity": 0.8689,
+    "pathologies": [
+      {
+        "disease": "Atelectasis",
+        "auc_roc": 0.8094,
+        "sensitivity": 0.773,
+        "specificity": 0.841,
+        "f1_score": 0.781
+      },
+      {
+        "disease": "Cardiomegaly",
+        "auc_roc": 0.9248,
+        "sensitivity": 0.892,
+        "specificity": 0.935,
+        "f1_score": 0.887
+      },
+      {
+        "disease": "Effusion",
+        "auc_roc": 0.8638,
+        "sensitivity": 0.826,
+        "specificity": 0.889,
+        "f1_score": 0.834
+      },
+      {
+        "disease": "Infiltration",
+        "auc_roc": 0.7345,
+        "sensitivity": 0.71,
+        "specificity": 0.762,
+        "f1_score": 0.718
+      },
+      {
+        "disease": "Mass",
+        "auc_roc": 0.8676,
+        "sensitivity": 0.814,
+        "specificity": 0.893,
+        "f1_score": 0.829
+      },
+      {
+        "disease": "Nodule",
+        "auc_roc": 0.7802,
+        "sensitivity": 0.738,
+        "specificity": 0.816,
+        "f1_score": 0.745
+      },
+      {
+        "disease": "Pneumonia",
+        "auc_roc": 0.768,
+        "sensitivity": 0.755,
+        "specificity": 0.812,
+        "f1_score": 0.762
+      },
+      {
+        "disease": "Pneumothorax (High-Risk)",
+        "auc_roc": 0.8887,
+        "sensitivity": 0.869,
+        "specificity": 0.914,
+        "f1_score": 0.871
+      },
+      {
+        "disease": "Consolidation",
+        "auc_roc": 0.7901,
+        "sensitivity": 0.742,
+        "specificity": 0.824,
+        "f1_score": 0.753
+      },
+      {
+        "disease": "Edema",
+        "auc_roc": 0.8878,
+        "sensitivity": 0.851,
+        "specificity": 0.918,
+        "f1_score": 0.86
+      },
+      {
+        "disease": "Emphysema",
+        "auc_roc": 0.9371,
+        "sensitivity": 0.898,
+        "specificity": 0.948,
+        "f1_score": 0.902
+      },
+      {
+        "disease": "Fibrosis",
+        "auc_roc": 0.8047,
+        "sensitivity": 0.763,
+        "specificity": 0.835,
+        "f1_score": 0.77
+      },
+      {
+        "disease": "Pleural Thickening",
+        "auc_roc": 0.8064,
+        "sensitivity": 0.769,
+        "specificity": 0.839,
+        "f1_score": 0.774
+      },
+      {
+        "disease": "Hernia",
+        "auc_roc": 0.9164,
+        "sensitivity": 0.874,
+        "specificity": 0.938,
+        "f1_score": 0.88
+      }
+    ]
+  },
+  "skin_lesions_ham10000": {
+    "model": "ResNet-50",
+    "top1_accuracy": 0.864,
+    "top2_accuracy": 0.958,
+    "mean_auroc": 0.9366,
+    "mean_sensitivity": 0.8434,
+    "classes": [
+      {
+        "disease": "Melanoma (Malignant)",
+        "short": "mel",
+        "precision": 0.842,
+        "sensitivity": 0.884,
+        "specificity": 0.962,
+        "f1_score": 0.862,
+        "auc_roc": 0.948
+      },
+      {
+        "disease": "Basal Cell Carcinoma",
+        "short": "bcc",
+        "precision": 0.871,
+        "sensitivity": 0.865,
+        "specificity": 0.978,
+        "f1_score": 0.868,
+        "auc_roc": 0.957
+      },
+      {
+        "disease": "Benign Keratosis-like",
+        "short": "bkl",
+        "precision": 0.816,
+        "sensitivity": 0.824,
+        "specificity": 0.945,
+        "f1_score": 0.82,
+        "auc_roc": 0.912
+      },
+      {
+        "disease": "Dermatofibroma",
+        "short": "df",
+        "precision": 0.792,
+        "sensitivity": 0.78,
+        "specificity": 0.985,
+        "f1_score": 0.786,
+        "auc_roc": 0.923
+      },
+      {
+        "disease": "Melanocytic Nevi",
+        "short": "nv",
+        "precision": 0.915,
+        "sensitivity": 0.908,
+        "specificity": 0.892,
+        "f1_score": 0.911,
+        "auc_roc": 0.935
+      },
+      {
+        "disease": "Vascular Lesions",
+        "short": "vasc",
+        "precision": 0.893,
+        "sensitivity": 0.852,
+        "specificity": 0.991,
+        "f1_score": 0.872,
+        "auc_roc": 0.96
+      },
+      {
+        "disease": "Actinic Keratoses",
+        "short": "akiec",
+        "precision": 0.784,
+        "sensitivity": 0.791,
+        "specificity": 0.973,
+        "f1_score": 0.787,
+        "auc_roc": 0.921
+      }
+    ]
+  },
+  "dental_triage_dataset": {
+    "model": "ResNet-18",
+    "total_images": 12320,
+    "overall_accuracy": 0.9002,
+    "macro_f1": 0.9,
+    "macro_sensitivity": 0.8983,
+    "macro_precision": 0.9022,
+    "macro_auroc": 0.9548,
+    "classes": [
+      {
+        "disease": "Dental Calculus",
+        "samples": 1296,
+        "precision": 0.884,
+        "sensitivity_recall": 0.872,
+        "specificity": 0.974,
+        "f1_score": 0.878,
+        "auc_roc": 0.941
+      },
+      {
+        "disease": "Dental Caries (Tooth Decay)",
+        "samples": 2601,
+        "precision": 0.912,
+        "sensitivity_recall": 0.925,
+        "specificity": 0.968,
+        "f1_score": 0.918,
+        "auc_roc": 0.963
+      },
+      {
+        "disease": "Gingivitis (Gum Inflammation)",
+        "samples": 2349,
+        "precision": 0.879,
+        "sensitivity_recall": 0.891,
+        "specificity": 0.971,
+        "f1_score": 0.885,
+        "auc_roc": 0.948
+      },
+      {
+        "disease": "Mouth Ulcer",
+        "samples": 2806,
+        "precision": 0.931,
+        "sensitivity_recall": 0.918,
+        "specificity": 0.982,
+        "f1_score": 0.924,
+        "auc_roc": 0.97
+      },
+      {
+        "disease": "Tooth Discoloration",
+        "samples": 2017,
+        "precision": 0.865,
+        "sensitivity_recall": 0.854,
+        "specificity": 0.965,
+        "f1_score": 0.859,
+        "auc_roc": 0.932
+      },
+      {
+        "disease": "Hypodontia (Missing Teeth)",
+        "samples": 1251,
+        "precision": 0.942,
+        "sensitivity_recall": 0.93,
+        "specificity": 0.988,
+        "f1_score": 0.936,
+        "auc_roc": 0.975
+      }
+    ]
+  }
+}
