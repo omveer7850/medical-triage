@@ -292,22 +292,27 @@ export default function Dashboard() {
                 </button>
               </div>
 
-              {/* Side-by-side Original vs Grad-CAM Overlay */}
+              {/* Visual Explainability Display */}
               {selectedReport.visualExplainability && (
                 <div style={{ marginBottom: '20px' }}>
                   <div style={{ fontSize: '13px', fontWeight: '500', color: 'var(--color-text-secondary)', marginBottom: '8px' }}>
-                    Explainable AI (Grad-CAM overlays target layer for disease focus):
+                    {selectedReport.scanType === 'teeth' 
+                      ? 'Mask2Former (ResNet-50) Instance Segmentation (Direct Pixel Mask):' 
+                      : 'Explainable AI (Grad-CAM overlays target layer for disease focus):'}
                   </div>
                   <div className="image-display-grid" style={{ gridTemplateColumns: '1fr' }}>
                     <div className="image-box" style={{ aspectRatio: '1.6/1', height: '240px' }}>
-                      <img src={selectedReport.visualExplainability} alt="Grad-CAM Overlay" />
-                      <div className="image-label">Grad-CAM Overlay: {selectedReport.visualizedClass}</div>
+                      <img src={selectedReport.visualExplainability} alt="Diagnostic Overlay" />
+                      <div className="image-label">
+                        {selectedReport.scanType === 'teeth' ? 'Mask2Former ResNet-50 Mask: ' : 'Grad-CAM Overlay: '}
+                        {selectedReport.visualizedClass}
+                      </div>
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* Dental Tooth Nomenclature & Location Display */}
+              {/* Dental Tooth Nomenclature & 3 Numbering Systems Display */}
               {(selectedReport.affectedTooth || selectedReport.affected_tooth) && (() => {
                 const tooth = selectedReport.affectedTooth || selectedReport.affected_tooth;
                 return (
@@ -318,26 +323,56 @@ export default function Dashboard() {
                     background: 'rgba(245, 158, 11, 0.08)', 
                     border: '1px solid rgba(245, 158, 11, 0.3)' 
                   }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                      <h4 style={{ color: '#fbbf24', margin: 0, fontSize: '14px' }}>
-                        🦷 Anatomical Tooth Location (Nomenclature)
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                      <h4 style={{ color: '#fbbf24', margin: 0, fontSize: '14px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span>🦷</span> Tooth Identification Systems (Lecture 3)
                       </h4>
                       <span style={{ 
                         fontSize: '11px', 
                         fontWeight: '700', 
                         padding: '2px 6px', 
-                        borderRadius: '10px', 
+                        borderRadius: '6px', 
                         background: 'rgba(245, 158, 11, 0.2)', 
                         color: '#fbbf24' 
                       }}>
-                        Universal #{tooth.universal_number} | FDI {tooth.fdi_number}
+                        Universal | Palmer | FDI
                       </span>
                     </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', marginBottom: '8px' }}>
+                      <div style={{ background: 'rgba(0,0,0,0.3)', padding: '6px', borderRadius: '6px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '9px', color: '#94a3b8' }}>Universal</div>
+                        <div style={{ fontSize: '15px', fontWeight: '700', color: '#fbbf24' }}>#{tooth.universal_number}</div>
+                      </div>
+                      <div style={{ background: 'rgba(0,0,0,0.3)', padding: '6px', borderRadius: '6px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '9px', color: '#94a3b8' }}>Palmer</div>
+                        <div style={{ fontSize: '15px', fontWeight: '700', color: '#38bdf8' }}>
+                          {tooth.palmer_notation || `${tooth.position_from_midline || 1}${tooth.palmer_symbol || '┘'}`}
+                        </div>
+                      </div>
+                      <div style={{ background: 'rgba(0,0,0,0.3)', padding: '6px', borderRadius: '6px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '9px', color: '#94a3b8' }}>FDI (WHO)</div>
+                        <div style={{ fontSize: '15px', fontWeight: '700', color: '#4ade80' }}>{tooth.fdi_number}</div>
+                      </div>
+                    </div>
+
                     <div style={{ fontSize: '14px', fontWeight: '600', color: '#fff', marginBottom: '4px' }}>
+                      <span style={{ 
+                        display: 'inline-block',
+                        background: 'rgba(56, 189, 248, 0.2)',
+                        color: '#38bdf8',
+                        padding: '1px 5px',
+                        borderRadius: '3px',
+                        fontSize: '10px',
+                        fontWeight: '700',
+                        marginRight: '6px'
+                      }}>
+                        [{tooth.formula_letter || (tooth.name?.includes('Incisor') ? 'I' : tooth.name?.includes('Canine') ? 'C' : tooth.name?.includes('Premolar') ? 'P' : 'M')}]
+                      </span>
                       {tooth.name}
                     </div>
                     <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: '1.5' }}>
-                      <div><strong>Quadrant:</strong> {tooth.quadrant} &bull; <strong>Arch:</strong> {tooth.arch}</div>
+                      <div><strong>Arch:</strong> {tooth.arch} &bull; <strong>Quadrant:</strong> {tooth.quadrant}</div>
                       <div><strong>Surface:</strong> {tooth.surface}</div>
                       <div style={{ color: '#fef3c7', marginTop: '4px' }}>📍 {tooth.clinical_diagnosis_location}</div>
                     </div>

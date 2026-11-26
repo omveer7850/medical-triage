@@ -6,7 +6,7 @@ from app.utils.image_processor import preprocess_xray_image, preprocess_skin_ima
 from app.utils.gradcam import generate_gradcam_overlay, generate_mock_heatmap
 from app.models.chexnet import get_chexnet_model, CHEXNET_CLASSES
 from app.models.skin_model import get_skin_model, SKIN_CLASSES, SKIN_CLASSES_SHORT
-from app.models.teeth_model import get_teeth_model, TEETH_CLASSES, TEETH_CLASSES_SHORT, localize_tooth_nomenclature
+from app.models.teeth_model import get_teeth_model, TEETH_CLASSES, TEETH_CLASSES_SHORT, localize_tooth_nomenclature, generate_mask2former_overlay
 from app.core.config import settings
 
 router = APIRouter()
@@ -26,10 +26,10 @@ except Exception as e:
     skin_model, skin_target_layer, skin_weights_loaded = None, None, False
 
 try:
-    teeth_model, teeth_target_layer, teeth_weights_loaded = get_teeth_model(settings.TEETH_WEIGHTS_PATH)
+    teeth_model, teeth_weights_loaded = get_teeth_model(settings.TEETH_WEIGHTS_PATH)
 except Exception as e:
     print(f"Error loading Teeth model: {e}")
-    teeth_model, teeth_target_layer, teeth_weights_loaded = None, None, False
+    teeth_model, teeth_weights_loaded = None, False
 
 
 SIMULATION_DISCLAIMER = (
@@ -200,11 +200,12 @@ async def predict_skin(
 @router.post("/predict/teeth")
 async def predict_teeth(
     file: UploadFile = File(...),
-    target_class_idx: int = Query(None, description="Index of target disease for Grad-CAM overlay")
+    target_class_idx: int = Query(None, description="Index of target disease for Mask2Former overlay")
 ):
     """
     Receives a teeth/oral image and predicts the probability of 6 conditions.
-    Returns prediction probabilities, severity assessment, and a Grad-CAM overlay image.
+    Segments affected tooth and disease using Mask2Former with ResNet-50 backbone.
+    (Grad-CAM removed in favor of direct Mask2Former instance segmentation).
     """
     if not file.filename:
         raise HTTPException(status_code=400, detail="No file uploaded")
@@ -241,17 +242,11 @@ async def predict_teeth(
         sorted_preds = sorted(predictions, key=lambda x: x["probability"], reverse=True)
         top_pred = sorted_preds[0]
         
-        # Localize exact tooth nomenclature (Universal #1-#32 and FDI notation)
+        # Localize exact tooth nomenclature (Universal UTNS, Palmer, FDI systems)
         affected_tooth = localize_tooth_nomenclature(image_bytes, top_pred["disease"])
         
-        gcam_class_idx = target_class_idx if target_class_idx is not None else top_pred["index"]
-        
-        if teeth_weights_loaded and teeth_model is not None and teeth_target_layer is not None:
-            heatmap_base64 = generate_gradcam_overlay(
-                image_bytes, teeth_model, teeth_target_layer, gcam_class_idx, "teeth", TEETH_CLASSES[gcam_class_idx]
-            )
-        else:
-            heatmap_base64 = generate_mock_heatmap(image_bytes, "teeth", TEETH_CLASSES[gcam_class_idx])
+        # Mask2Former ResNet-50 instance segmentation overlay (Grad-CAM removed)
+        mask_overlay_base64 = generate_mask2former_overlay(image_bytes, affected_tooth, top_pred["disease"])
             
         caries_prob = next(p["probability"] for p in predictions if p["short_code"] == "caries")
         ulcer_prob = next(p["probability"] for p in predictions if p["short_code"] == "ulcer")
@@ -268,8 +263,10 @@ async def predict_teeth(
             "predictions": predictions,
             "top_prediction": top_pred,
             "severity": severity,
-            "visual_explainability": heatmap_base64,
-            "visualized_class": TEETH_CLASSES[gcam_class_idx],
+            "visual_explainability": mask_overlay_base64,
+            "segmentation_mask": mask_overlay_base64,
+            "visual_method": "Mask2Former (ResNet-50) Instance Segmentation (No Grad-CAM)",
+            "visualized_class": top_pred["disease"],
             "affected_tooth": affected_tooth,
             "is_simulated": is_simulated,
             "clinical_advisory": SIMULATION_DISCLAIMER if is_simulated else "Clinical decision-support aid. Requires clinician validation."

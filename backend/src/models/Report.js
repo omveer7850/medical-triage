@@ -39,6 +39,11 @@ const ReportSchema = new mongoose.Schema({
   affectedTooth: {
     universal_number: Number,
     fdi_number: String,
+    palmer_notation: String,
+    palmer_symbol: String,
+    position_from_midline: Number,
+    formula_letter: String,
+    dentition: String,
     name: String,
     quadrant: String,
     arch: String,

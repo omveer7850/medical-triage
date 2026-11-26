@@ -203,7 +203,7 @@ export default function TeethTriage({ onScanComplete }) {
                 </span>
               </div>
 
-              {/* Image Split */}
+              {/* Image Split - Mask2Former Instance Mask (No Grad-CAM) */}
               <div className="image-display-grid">
                 <div className="image-box">
                   {previewUrl && <img src={previewUrl} alt="Original input" />}
@@ -211,15 +211,15 @@ export default function TeethTriage({ onScanComplete }) {
                 </div>
                 <div className="image-box">
                   {result.visualExplainability ? (
-                    <img src={result.visualExplainability} alt="Grad-CAM heatmap" />
+                    <img src={result.visualExplainability} alt="Mask2Former segmentation mask" />
                   ) : (
-                    <div style={{ padding: '20px', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '13px' }}>Generating heatmap...</div>
+                    <div style={{ padding: '20px', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '13px' }}>Generating segmentation mask...</div>
                   )}
-                  <div className="image-label">Grad-CAM: {result.visualizedClass}</div>
+                  <div className="image-label">Mask2Former ResNet-50: {result.visualizedClass || result.topPrediction?.disease}</div>
                 </div>
               </div>
 
-              {/* Anatomical Tooth Nomenclature Localization */}
+              {/* Major Tooth Identification Systems (Lecture 3 - Dental Anatomy) */}
               {(result.affected_tooth || result.affectedTooth) && (() => {
                 const tooth = result.affected_tooth || result.affectedTooth;
                 return (
@@ -230,31 +230,78 @@ export default function TeethTriage({ onScanComplete }) {
                     background: 'rgba(245, 158, 11, 0.08)', 
                     border: '1px solid rgba(245, 158, 11, 0.3)' 
                   }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
                       <h4 style={{ color: '#fbbf24', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span>🦷</span> Anatomical Tooth Location (Nomenclature)
+                        <span>🦷</span> Tooth Identification & Numbering Systems
                       </h4>
                       <span style={{ 
                         fontSize: '11px', 
-                        fontWeight: '700', 
-                        padding: '3px 8px', 
-                        borderRadius: '12px', 
+                        fontWeight: '600', 
+                        padding: '2px 8px', 
+                        borderRadius: '6px', 
                         background: 'rgba(245, 158, 11, 0.2)', 
                         color: '#fbbf24' 
                       }}>
-                        Universal #{tooth.universal_number} | FDI {tooth.fdi_number}
+                        Lecture 3: Dental Anatomy
                       </span>
                     </div>
-                    <div style={{ fontSize: '15px', fontWeight: '600', color: '#fff', marginBottom: '4px' }}>
-                      {tooth.name}
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '13px', color: 'var(--color-text-secondary)', marginTop: '8px' }}>
-                      <div><strong style={{ color: '#e2e8f0' }}>Quadrant:</strong> {tooth.quadrant}</div>
-                      <div><strong style={{ color: '#e2e8f0' }}>Arch:</strong> {tooth.arch}</div>
-                      <div style={{ gridColumn: 'span 2' }}>
-                        <strong style={{ color: '#e2e8f0' }}>Affected Surface:</strong> {tooth.surface}
+
+                    {/* Three Major Tooth Numbering Systems Comparison Cards */}
+                    <div style={{ 
+                      display: 'grid', 
+                      gridTemplateColumns: 'repeat(3, 1fr)', 
+                      gap: '8px', 
+                      marginBottom: '12px' 
+                    }}>
+                      <div style={{ background: 'rgba(0,0,0,0.3)', padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                        <div style={{ fontSize: '10px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>1. Universal (UTNS)</div>
+                        <div style={{ fontSize: '18px', fontWeight: '700', color: '#fbbf24', marginTop: '2px' }}>
+                          #{tooth.universal_number}
+                        </div>
+                        <div style={{ fontSize: '10px', color: '#cbd5e1' }}>ADA System (1–32)</div>
+                      </div>
+
+                      <div style={{ background: 'rgba(0,0,0,0.3)', padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                        <div style={{ fontSize: '10px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>2. Zsigmondy-Palmer</div>
+                        <div style={{ fontSize: '18px', fontWeight: '700', color: '#38bdf8', marginTop: '2px' }}>
+                          {tooth.palmer_notation || `${tooth.position_from_midline || 1}${tooth.palmer_symbol || '┘'}`}
+                        </div>
+                        <div style={{ fontSize: '10px', color: '#cbd5e1' }}>Symbolic Quadrant</div>
+                      </div>
+
+                      <div style={{ background: 'rgba(0,0,0,0.3)', padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                        <div style={{ fontSize: '10px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>3. FDI Two-Digit</div>
+                        <div style={{ fontSize: '18px', fontWeight: '700', color: '#4ade80', marginTop: '2px' }}>
+                          {tooth.fdi_number}
+                        </div>
+                        <div style={{ fontSize: '10px', color: '#cbd5e1' }}>ISO 3950 / WHO</div>
                       </div>
                     </div>
+
+                    <div style={{ fontSize: '15px', fontWeight: '600', color: '#fff', marginBottom: '6px' }}>
+                      <span style={{ 
+                        display: 'inline-block',
+                        background: 'rgba(56, 189, 248, 0.2)',
+                        color: '#38bdf8',
+                        padding: '1px 6px',
+                        borderRadius: '4px',
+                        fontSize: '11px',
+                        fontWeight: '700',
+                        marginRight: '6px'
+                      }}>
+                        Formula: {tooth.formula_letter || (tooth.name?.includes('Incisor') ? 'I' : tooth.name?.includes('Canine') ? 'C' : tooth.name?.includes('Premolar') ? 'P' : 'M')}
+                      </span>
+                      {tooth.name}
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '8px' }}>
+                      <div><strong style={{ color: '#e2e8f0' }}>Arch:</strong> {tooth.arch}</div>
+                      <div><strong style={{ color: '#e2e8f0' }}>Quadrant:</strong> {tooth.quadrant}</div>
+                      <div style={{ gridColumn: 'span 2' }}>
+                        <strong style={{ color: '#e2e8f0' }}>Affected Anatomical Surface:</strong> {tooth.surface}
+                      </div>
+                    </div>
+
                     <div style={{ 
                       marginTop: '10px', 
                       padding: '8px 10px', 
@@ -263,7 +310,7 @@ export default function TeethTriage({ onScanComplete }) {
                       fontSize: '12px', 
                       color: '#fef3c7' 
                     }}>
-                      📍 <strong>Mask2Former Localization:</strong> {tooth.clinical_diagnosis_location}
+                      📍 <strong>Mask2Former Clinical Diagnosis:</strong> {tooth.clinical_diagnosis_location}
                     </div>
                   </div>
                 );
@@ -301,7 +348,7 @@ export default function TeethTriage({ onScanComplete }) {
               <ImageIcon size={40} strokeWidth={1.5} color="var(--color-text-muted)" />
               <div>
                 <h3>Analysis Results Pending</h3>
-                <p style={{ fontSize: '13px', marginTop: '6px' }}>Select patient details, upload a dental scan/photo, and run the classifier to generate diagnostic probabilities and Grad-CAM explainability heatmaps.</p>
+                <p style={{ fontSize: '13px', marginTop: '6px' }}>Select patient details, upload a dental scan/photo, and run the classifier to generate diagnostic probabilities, Mask2Former instance segmentation masks, and full tooth nomenclature.</p>
               </div>
             </div>
           )}
