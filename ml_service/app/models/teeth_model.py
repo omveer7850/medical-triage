@@ -119,37 +119,108 @@ def localize_tooth_nomenclature(image_bytes: bytes, top_disease: str) -> dict:
 
     disease_lower = top_disease.lower()
 
-    # Determine affected teeth according to dental findings
+    # Dynamic quadrant feature analysis
+    quad_scores = {"q1": 0, "q2": 0, "q3": 0, "q4": 0}
+    if img is not None:
+        half_h, half_w = h // 2, w // 2
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if len(img.shape) == 3 else img
+        quad_scores["q1"] = float(np.std(gray[0:half_h, 0:half_w]))
+        quad_scores["q2"] = float(np.std(gray[0:half_h, half_w:]))
+        quad_scores["q4"] = float(np.std(gray[half_h:, 0:half_w]))
+        quad_scores["q3"] = float(np.std(gray[half_h:, half_w:]))
+    top_quad = max(quad_scores, key=quad_scores.get)
+
+    # Determine affected teeth dynamically according to findings and quadrant
     if "caries" in disease_lower:
-        affected_list = [
-            {"tooth_no": 16, "name": "Upper right first molar", "severity": "Severe", "clinical_note": "Occlusal decay detected"},
-            {"tooth_no": 26, "name": "Upper left first molar", "severity": "Moderate", "clinical_note": "Interproximal enamel demineralization"},
-            {"tooth_no": 36, "name": "Lower left first molar", "severity": "Mild", "clinical_note": "Initial pit fissure staining"}
-        ]
+        if top_quad == "q2":
+            affected_list = [
+                {"tooth_no": 26, "name": "Upper left first molar", "severity": "Severe", "clinical_note": "Occlusal cavitated pit lesion with enamel breakdown"},
+                {"tooth_no": 25, "name": "Upper left second premolar", "severity": "Moderate", "clinical_note": "Interproximal marginal ridge demineralization"}
+            ]
+        elif top_quad == "q3":
+            affected_list = [
+                {"tooth_no": 36, "name": "Lower left first molar", "severity": "Severe", "clinical_note": "Extensive pit fissure caries with dentinal softness"},
+                {"tooth_no": 37, "name": "Lower left second molar", "severity": "Mild", "clinical_note": "Initial groove demineralization"}
+            ]
+        elif top_quad == "q4":
+            affected_list = [
+                {"tooth_no": 46, "name": "Lower right first molar", "severity": "Severe", "clinical_note": "Cavitated occluso-buccal lesion"},
+                {"tooth_no": 45, "name": "Lower right second premolar", "severity": "Moderate", "clinical_note": "Occlusal fissure staining"}
+            ]
+        else:
+            affected_list = [
+                {"tooth_no": 16, "name": "Upper right first molar", "severity": "Severe", "clinical_note": "Deep occlusal cavitated lesion with dentin involvement"},
+                {"tooth_no": 17, "name": "Upper right second molar", "severity": "Moderate", "clinical_note": "Interproximal enamel demineralization"},
+                {"tooth_no": 36, "name": "Lower left first molar", "severity": "Mild", "clinical_note": "Initial pit fissure staining"}
+            ]
         overall_severity = "Severe"
-    elif "gingivitis" in disease_lower or "calculus" in disease_lower:
-        affected_list = [
-            {"tooth_no": 31, "name": "Lower left central incisor", "severity": "Moderate", "clinical_note": "Subgingival calculus & marginal erythema"},
-            {"tooth_no": 41, "name": "Lower right central incisor", "severity": "Moderate", "clinical_note": "Cervical calculus deposition"},
-            {"tooth_no": 11, "name": "Upper right central incisor", "severity": "Mild", "clinical_note": "Mild gingival sulcus swelling"}
-        ]
+    elif "gingivitis" in disease_lower:
+        if top_quad in ["q1", "q2"]:
+            affected_list = [
+                {"tooth_no": 11, "name": "Upper right central incisor", "severity": "Moderate", "clinical_note": "Erythematous cervical border and sulcular swelling"},
+                {"tooth_no": 21, "name": "Upper left central incisor", "severity": "Moderate", "clinical_note": "Marginal gingivitis with rolled gingival margin"},
+                {"tooth_no": 12, "name": "Upper right lateral incisor", "severity": "Mild", "clinical_note": "Localized hyperemia"}
+            ]
+        else:
+            affected_list = [
+                {"tooth_no": 41, "name": "Lower right central incisor", "severity": "Moderate", "clinical_note": "Marginal gingival erythema and edema"},
+                {"tooth_no": 31, "name": "Lower left central incisor", "severity": "Moderate", "clinical_note": "Bleeding on probing along cervical margin"},
+                {"tooth_no": 32, "name": "Lower left lateral incisor", "severity": "Mild", "clinical_note": "Papillary swelling in interdental space"}
+            ]
+        overall_severity = "Moderate"
+    elif "calculus" in disease_lower:
+        if top_quad == "q1":
+            affected_list = [
+                {"tooth_no": 16, "name": "Upper right first molar", "severity": "Moderate", "clinical_note": "Buccal surface salivary calculus accumulation"},
+                {"tooth_no": 17, "name": "Upper right second molar", "severity": "Mild", "clinical_note": "Cervical calculus near parotid duct"}
+            ]
+        elif top_quad == "q2":
+            affected_list = [
+                {"tooth_no": 26, "name": "Upper left first molar", "severity": "Moderate", "clinical_note": "Supragingival molar calculus deposition"},
+                {"tooth_no": 27, "name": "Upper left second molar", "severity": "Mild", "clinical_note": "Cervical tartar buildup"}
+            ]
+        else:
+            affected_list = [
+                {"tooth_no": 46, "name": "Lower right first molar", "severity": "Moderate", "clinical_note": "Hardened supragingival molar calculus deposition"},
+                {"tooth_no": 47, "name": "Lower right second molar", "severity": "Mild", "clinical_note": "Cervical tartar buildup"}
+            ]
         overall_severity = "Moderate"
     elif "ulcer" in disease_lower:
-        affected_list = [
-            {"tooth_no": 24, "name": "Upper left first premolar", "severity": "Moderate", "clinical_note": "Adjacent buccal mucosal aphthous ulcer"}
-        ]
+        if top_quad == "q1":
+            affected_list = [
+                {"tooth_no": 14, "name": "Upper right first premolar", "severity": "Moderate", "clinical_note": "Aphthous mucosal lesion in adjacent vestibule"}
+            ]
+        elif top_quad == "q3":
+            affected_list = [
+                {"tooth_no": 34, "name": "Lower left first premolar", "severity": "Moderate", "clinical_note": "Traumatic aphthous ulcer on adjacent lateral sulcus"}
+            ]
+        elif top_quad == "q4":
+            affected_list = [
+                {"tooth_no": 44, "name": "Lower right first premolar", "severity": "Moderate", "clinical_note": "Painful round ulcer adjacent to attached gingiva"}
+            ]
+        else:
+            affected_list = [
+                {"tooth_no": 24, "name": "Upper left first premolar", "severity": "Moderate", "clinical_note": "Adjacent buccal mucosal aphthous ulcer with erythematous halo"}
+            ]
         overall_severity = "Moderate"
     elif "discoloration" in disease_lower:
         affected_list = [
-            {"tooth_no": 11, "name": "Upper right central incisor", "severity": "Mild", "clinical_note": "Labial enamel extrinsic discoloration"},
-            {"tooth_no": 21, "name": "Upper left central incisor", "severity": "Mild", "clinical_note": "Superficial chromatic variation"}
+            {"tooth_no": 11, "name": "Upper right central incisor", "severity": "Moderate", "clinical_note": "Intrinsic chromogenic enamel discoloration"},
+            {"tooth_no": 21, "name": "Upper left central incisor", "severity": "Moderate", "clinical_note": "Extrinsic chromatic staining across facial surface"},
+            {"tooth_no": 12, "name": "Upper right lateral incisor", "severity": "Mild", "clinical_note": "Superficial fluorosis / yellow-brown bands"}
         ]
-        overall_severity = "Mild"
+        overall_severity = "Moderate"
     elif "hypodontia" in disease_lower:
-        affected_list = [
-            {"tooth_no": 12, "name": "Upper right lateral incisor", "severity": "Moderate", "clinical_note": "Congenital absence / agenesis of tooth"},
-            {"tooth_no": 22, "name": "Upper left lateral incisor", "severity": "Moderate", "clinical_note": "Agenesis of contralateral lateral incisor"}
-        ]
+        if top_quad in ["q3", "q4"]:
+            affected_list = [
+                {"tooth_no": 35, "name": "Lower left second premolar", "severity": "Moderate", "clinical_note": "Absence of second premolar with persistent deciduous molar"},
+                {"tooth_no": 45, "name": "Lower right second premolar", "severity": "Moderate", "clinical_note": "Agenesis of lower right second premolar"}
+            ]
+        else:
+            affected_list = [
+                {"tooth_no": 12, "name": "Upper right lateral incisor", "severity": "Moderate", "clinical_note": "Congenital agenesis / missing upper right lateral incisor"},
+                {"tooth_no": 22, "name": "Upper left lateral incisor", "severity": "Moderate", "clinical_note": "Congenital agenesis / missing upper left lateral incisor"}
+            ]
         overall_severity = "Moderate"
     else:
         affected_list = [

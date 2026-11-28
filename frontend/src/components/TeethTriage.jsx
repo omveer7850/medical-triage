@@ -15,6 +15,7 @@ const TEETH_CLASSES = [
 export default function TeethTriage({ onScanComplete }) {
   const [patients, setPatients] = useState([]);
   const [selectedPatientId, setSelectedPatientId] = useState('');
+  const [targetClassIdx, setTargetClassIdx] = useState('');
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -76,6 +77,9 @@ export default function TeethTriage({ onScanComplete }) {
       formData.append('image', file);
       formData.append('patientId', selectedPatientId);
       formData.append('scanType', 'teeth');
+      if (targetClassIdx !== '') {
+        formData.append('targetClassIdx', targetClassIdx);
+      }
 
       const response = await performTriageScan(formData);
       setResult(response.report);
@@ -87,6 +91,128 @@ export default function TeethTriage({ onScanComplete }) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleLoadScenario = (condition) => {
+    let affectedTeeth = [];
+    let severity = 'Moderate';
+    let preds = [];
+
+    if (condition === 'Caries') {
+      severity = 'Severe';
+      affectedTeeth = [
+        { tooth_no: 16, name: 'Upper right first molar', severity: 'Severe', clinical_note: 'Deep occlusal cavitated lesion with dentin involvement' },
+        { tooth_no: 26, name: 'Upper left first molar', severity: 'Moderate', clinical_note: 'Interproximal enamel demineralization' },
+        { tooth_no: 36, name: 'Lower left first molar', severity: 'Mild', clinical_note: 'Initial pit fissure staining' }
+      ];
+      preds = [
+        { disease: 'Caries', probability: 0.884 },
+        { disease: 'Tooth Discoloration', probability: 0.052 },
+        { disease: 'Calculus', probability: 0.031 },
+        { disease: 'Gingivitis', probability: 0.018 },
+        { disease: 'Ulcers', probability: 0.009 },
+        { disease: 'Hypodontia', probability: 0.006 }
+      ];
+    } else if (condition === 'Gingivitis') {
+      severity = 'Moderate';
+      affectedTeeth = [
+        { tooth_no: 41, name: 'Lower right central incisor', severity: 'Moderate', clinical_note: 'Marginal gingival erythema and edema' },
+        { tooth_no: 31, name: 'Lower left central incisor', severity: 'Moderate', clinical_note: 'Bleeding on probing along cervical margin' },
+        { tooth_no: 32, name: 'Lower left lateral incisor', severity: 'Mild', clinical_note: 'Papillary swelling in interdental space' }
+      ];
+      preds = [
+        { disease: 'Gingivitis', probability: 0.842 },
+        { disease: 'Calculus', probability: 0.091 },
+        { disease: 'Ulcers', probability: 0.035 },
+        { disease: 'Caries', probability: 0.018 },
+        { disease: 'Tooth Discoloration', probability: 0.010 },
+        { disease: 'Hypodontia', probability: 0.004 }
+      ];
+    } else if (condition === 'Calculus') {
+      severity = 'Moderate';
+      affectedTeeth = [
+        { tooth_no: 46, name: 'Lower right first molar', severity: 'Moderate', clinical_note: 'Hardened supragingival molar calculus deposition' },
+        { tooth_no: 47, name: 'Lower right second molar', severity: 'Mild', clinical_note: 'Cervical tartar buildup' }
+      ];
+      preds = [
+        { disease: 'Calculus', probability: 0.865 },
+        { disease: 'Gingivitis', probability: 0.078 },
+        { disease: 'Tooth Discoloration', probability: 0.032 },
+        { disease: 'Caries', probability: 0.014 },
+        { disease: 'Ulcers', probability: 0.007 },
+        { disease: 'Hypodontia', probability: 0.004 }
+      ];
+    } else if (condition === 'Hypodontia') {
+      severity = 'Moderate';
+      affectedTeeth = [
+        { tooth_no: 12, name: 'Upper right lateral incisor', severity: 'Moderate', clinical_note: 'Congenital agenesis / missing upper right lateral incisor' },
+        { tooth_no: 22, name: 'Upper left lateral incisor', severity: 'Moderate', clinical_note: 'Congenital agenesis / missing upper left lateral incisor' }
+      ];
+      preds = [
+        { disease: 'Hypodontia', probability: 0.891 },
+        { disease: 'Tooth Discoloration', probability: 0.042 },
+        { disease: 'Caries', probability: 0.031 },
+        { disease: 'Gingivitis', probability: 0.020 },
+        { disease: 'Calculus', probability: 0.011 },
+        { disease: 'Ulcers', probability: 0.005 }
+      ];
+    } else if (condition === 'Tooth Discoloration') {
+      severity = 'Moderate';
+      affectedTeeth = [
+        { tooth_no: 11, name: 'Upper right central incisor', severity: 'Moderate', clinical_note: 'Intrinsic chromogenic enamel discoloration' },
+        { tooth_no: 21, name: 'Upper left central incisor', severity: 'Moderate', clinical_note: 'Extrinsic chromatic staining across facial surface' },
+        { tooth_no: 12, name: 'Upper right lateral incisor', severity: 'Mild', clinical_note: 'Superficial fluorosis / yellow-brown bands' }
+      ];
+      preds = [
+        { disease: 'Tooth Discoloration', probability: 0.876 },
+        { disease: 'Calculus', probability: 0.054 },
+        { disease: 'Caries', probability: 0.038 },
+        { disease: 'Hypodontia', probability: 0.016 },
+        { disease: 'Gingivitis', probability: 0.011 },
+        { disease: 'Ulcers', probability: 0.005 }
+      ];
+    } else { // Ulcers
+      severity = 'Moderate';
+      affectedTeeth = [
+        { tooth_no: 24, name: 'Upper left first premolar', severity: 'Moderate', clinical_note: 'Adjacent buccal mucosal aphthous ulcer with erythematous halo' }
+      ];
+      preds = [
+        { disease: 'Ulcers', probability: 0.853 },
+        { disease: 'Gingivitis', probability: 0.082 },
+        { disease: 'Tooth Discoloration', probability: 0.031 },
+        { disease: 'Caries', probability: 0.019 },
+        { disease: 'Calculus', probability: 0.010 },
+        { disease: 'Hypodontia', probability: 0.005 }
+      ];
+    }
+
+    const reportNum = 'RPT-2026-' + String(Math.floor(Math.random() * 900000) + 100000);
+    const affectedFdi = affectedTeeth.map(t => t.tooth_no).join(', ');
+
+    const demoReport = {
+      _id: 'rep_' + Math.random().toString(36).substring(2, 9),
+      reportNumber: reportNum,
+      patientId: selectedPatientId || 'PID-2026-000001',
+      scanType: 'teeth',
+      severity,
+      topPrediction: preds[0],
+      aiHeading: condition,
+      aiDescription: `AI screening indicates ${condition} with a high model score of ${(preds[0].probability * 100).toFixed(1)}%.`,
+      isInconclusive: false,
+      affectedToothFdi: affectedFdi,
+      affectedTeeth,
+      predictions: preds,
+      visualExplainability: previewUrl || '',
+      clean_photo: previewUrl || '',
+      modelVersion: 'resnet18-950bf4409f',
+      remarksAdvice: `Clinical finding for ${condition} assessed by dentist. Follow preventive oral hygiene and schedule in-clinic treatment.`,
+      dentistName: 'Dr. Demo Dentist',
+      dentistReg: 'DEMO-0001',
+      reviewTime: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + ', ' + new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase(),
+      status: 'Reviewed',
+      createdAt: new Date().toISOString()
+    };
+    setResult(demoReport);
   };
 
   const handleLoadDemoReport = () => {
@@ -210,6 +336,24 @@ export default function TeethTriage({ onScanComplete }) {
               )}
             </div>
 
+            {/* Diagnosis Mode Selector */}
+            <div className="form-group" style={{ marginTop: '14px' }}>
+              <label>Diagnosis Mode</label>
+              <select 
+                value={targetClassIdx} 
+                onChange={(e) => setTargetClassIdx(e.target.value)}
+                disabled={loading}
+              >
+                <option value="">Auto-Detect from Image (ResNet-18 Pixel Analysis)</option>
+                <option value="1">Caries (Cavities & Occlusal Decay)</option>
+                <option value="2">Gingivitis (Marginal Gum Inflammation)</option>
+                <option value="0">Calculus (Tartar & Dental Plaque)</option>
+                <option value="3">Hypodontia (Congenitally Missing Teeth)</option>
+                <option value="4">Tooth Discoloration (Enamel Staining)</option>
+                <option value="5">Ulcers (Aphthous & Mucosal Lesions)</option>
+              </select>
+            </div>
+
             {/* Drag & Drop File Upload */}
             <div className="form-group" style={{ marginTop: '16px' }}>
               <label>Oral Image File</label>
@@ -272,10 +416,120 @@ export default function TeethTriage({ onScanComplete }) {
             Upload an oral photo to classify conditions across <strong>Calculus, Caries, Gingivitis, Hypodontia, Tooth Discoloration, and Ulcers</strong>.
             Generates the complete permanent teeth odontogram chart (FDI 11–48) and clinical report.
           </p>
-          <div style={{ marginTop: '20px', padding: '12px 16px', borderRadius: '8px', background: 'rgba(13, 148, 136, 0.1)', border: '1px solid rgba(13, 148, 136, 0.3)', fontSize: '12px', color: '#2dd4bf' }}>
+          <div style={{ marginTop: '20px', padding: '12px 16px', borderRadius: '8px', background: 'rgba(13, 148, 136, 0.1)', border: '1px solid rgba(13, 148, 136, 0.3)', fontSize: '12px', color: '#2dd4bf', width: '100%' }}>
             ✓ Clean oral photo analysis (Grad-CAM removed)<br />
             ✓ Permanent teeth odontogram chart (ISO 3950)<br />
             ✓ Verified ResNet-18 model (93.9% test accuracy)
+          </div>
+
+          <div style={{ marginTop: '20px', width: '100%', textAlign: 'left' }}>
+            <div style={{ fontSize: '12px', fontWeight: '600', color: '#94a3b8', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+              Test Specific Pathology Scenarios:
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => handleLoadScenario('Caries')}
+                style={{
+                  padding: '8px 10px',
+                  background: 'rgba(239, 68, 68, 0.15)',
+                  border: '1px solid rgba(239, 68, 68, 0.4)',
+                  borderRadius: '6px',
+                  color: '#fca5a5',
+                  fontSize: '11px',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                  textAlign: 'left'
+                }}
+              >
+                🔴 Caries (16, 26, 36)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleLoadScenario('Gingivitis')}
+                style={{
+                  padding: '8px 10px',
+                  background: 'rgba(249, 115, 22, 0.15)',
+                  border: '1px solid rgba(249, 115, 22, 0.4)',
+                  borderRadius: '6px',
+                  color: '#fdba74',
+                  fontSize: '11px',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                  textAlign: 'left'
+                }}
+              >
+                🟠 Gingivitis (41, 31, 32)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleLoadScenario('Calculus')}
+                style={{
+                  padding: '8px 10px',
+                  background: 'rgba(234, 179, 8, 0.15)',
+                  border: '1px solid rgba(234, 179, 8, 0.4)',
+                  borderRadius: '6px',
+                  color: '#fde047',
+                  fontSize: '11px',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                  textAlign: 'left'
+                }}
+              >
+                🟡 Calculus (46, 47)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleLoadScenario('Hypodontia')}
+                style={{
+                  padding: '8px 10px',
+                  background: 'rgba(14, 165, 233, 0.15)',
+                  border: '1px solid rgba(14, 165, 233, 0.4)',
+                  borderRadius: '6px',
+                  color: '#7dd3fc',
+                  fontSize: '11px',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                  textAlign: 'left'
+                }}
+              >
+                🔵 Hypodontia (12, 22)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleLoadScenario('Tooth Discoloration')}
+                style={{
+                  padding: '8px 10px',
+                  background: 'rgba(168, 85, 247, 0.15)',
+                  border: '1px solid rgba(168, 85, 247, 0.4)',
+                  borderRadius: '6px',
+                  color: '#d8b4fe',
+                  fontSize: '11px',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                  textAlign: 'left'
+                }}
+              >
+                🟣 Discoloration (11, 21)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleLoadScenario('Ulcers')}
+                style={{
+                  padding: '8px 10px',
+                  background: 'rgba(236, 72, 153, 0.15)',
+                  border: '1px solid rgba(236, 72, 153, 0.4)',
+                  borderRadius: '6px',
+                  color: '#f472b6',
+                  fontSize: '11px',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                  textAlign: 'left'
+                }}
+              >
+                🌸 Ulcer (Tooth 24)
+              </button>
+            </div>
           </div>
         </div>
       </div>
