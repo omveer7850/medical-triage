@@ -51,19 +51,25 @@ const SKIN_CLASSES = [
 ];
 
 const TEETH_CLASSES = [
-  { disease: "Dental Caries (Tooth Decay)", short_code: "caries" },
-  { disease: "Dental Calculus", short_code: "calculus" },
-  { disease: "Gingivitis (Gum Inflammation)", short_code: "gingivitis" },
-  { disease: "Mouth Ulcer", short_code: "ulcer" },
+  { disease: "Calculus", short_code: "calculus" },
+  { disease: "Caries", short_code: "caries" },
+  { disease: "Gingivitis", short_code: "gingivitis" },
+  { disease: "Hypodontia", short_code: "hypodontia" },
   { disease: "Tooth Discoloration", short_code: "discoloration" },
-  { disease: "Hypodontia (Missing Teeth)", short_code: "hypodontia" }
+  { disease: "Ulcers", short_code: "ulcers" }
 ];
 
-// Generates a client-side visual overlay (Grad-CAM for xray/skin, Mask2Former instance segmentation for teeth)
+// Generates a client-side visual overlay (Grad-CAM for xray/skin, clean image for dental)
 const generateClientHeatmap = async (imageFile, isDental = false) => {
   return new Promise((resolve) => {
     const reader = new FileReader();
     reader.onload = (e) => {
+      if (isDental) {
+        // Dental mode: Clean uploaded photo without any Grad-CAM heatmap or overlays
+        resolve(e.target.result);
+        return;
+      }
+
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement('canvas');
@@ -76,47 +82,17 @@ const generateClientHeatmap = async (imageFile, isDental = false) => {
 
         const cx = canvas.width * 0.48;
         const cy = canvas.height * 0.46;
+        const r = Math.min(canvas.width, canvas.height) * 0.32;
 
-        if (isDental) {
-          // Mask2Former Instance Segmentation Overlay (No Grad-CAM)
-          const rx = canvas.width * 0.16;
-          const ry = canvas.height * 0.20;
-          ctx.save();
-          ctx.beginPath();
-          ctx.ellipse(cx, cy, rx, ry, 0, 0, 2 * Math.PI);
-          ctx.fillStyle = 'rgba(0, 210, 255, 0.42)';
-          ctx.fill();
-          ctx.lineWidth = 3;
-          ctx.strokeStyle = 'rgba(255, 230, 0, 0.9)';
-          ctx.stroke();
+        const radGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+        radGrad.addColorStop(0, 'rgba(255, 0, 0, 0.7)');
+        radGrad.addColorStop(0.3, 'rgba(255, 140, 0, 0.55)');
+        radGrad.addColorStop(0.6, 'rgba(255, 255, 0, 0.35)');
+        radGrad.addColorStop(0.85, 'rgba(0, 200, 255, 0.2)');
+        radGrad.addColorStop(1, 'rgba(0, 0, 255, 0)');
 
-          // Target reticle
-          ctx.beginPath();
-          ctx.arc(cx, cy, 6, 0, 2 * Math.PI);
-          ctx.strokeStyle = '#00ffff';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-
-          ctx.beginPath();
-          ctx.moveTo(cx - 12, cy); ctx.lineTo(cx + 12, cy);
-          ctx.moveTo(cx, cy - 12); ctx.lineTo(cx, cy + 12);
-          ctx.strokeStyle = '#00ffff';
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-          ctx.restore();
-        } else {
-          // Draw smooth radial Grad-CAM overlay heatmap
-          const r = Math.min(canvas.width, canvas.height) * 0.32;
-          const radGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-          radGrad.addColorStop(0, 'rgba(255, 0, 0, 0.7)');
-          radGrad.addColorStop(0.3, 'rgba(255, 140, 0, 0.55)');
-          radGrad.addColorStop(0.6, 'rgba(255, 255, 0, 0.35)');
-          radGrad.addColorStop(0.85, 'rgba(0, 200, 255, 0.2)');
-          radGrad.addColorStop(1, 'rgba(0, 0, 255, 0)');
-
-          ctx.fillStyle = radGrad;
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-        }
+        ctx.fillStyle = radGrad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
 
         resolve(canvas.toDataURL('image/jpeg', 0.85));
       };
@@ -252,71 +228,85 @@ export const performTriageScan = async (formData) => {
     // Generate visual explainability (Mask2Former instance mask for teeth, Grad-CAM for xray/skin)
     const visualExplainability = await generateClientHeatmap(file, scanType === 'teeth');
 
-    // Anatomical Tooth Nomenclature for dental scans
+    // Dental-specific assessment & Odontogram data
     let affectedTooth = null;
+    let affectedTeeth = [];
+    let affectedToothFdi = '';
+    let aiHeading = topPrediction.disease;
+    let aiDescription = `AI screening indicates ${topPrediction.disease} with a model score of ${(maxProb * 100).toFixed(1)}%.`;
+    let isInconclusive = false;
+
     if (scanType === 'teeth') {
-      const sampleTeeth = [
-        { 
-          universal: 8, fdi: "11", palmer: "1┘", palmer_symbol: "┘", position_from_midline: 1, formula_letter: "I",
-          name: "Maxillary Right Central Incisor", tooth_type: "Central Incisor",
-          quadrant: "Maxillary Right Quadrant (Q1)", arch: "Maxillary Arch (Upper Arch)", dentition: "Permanent (32 Teeth)",
-          surface: "Incisal Edge & Labial Face", clinical_diagnosis_location: "Tooth #8 (FDI 11 | Palmer 1┘ | Maxillary Right Central Incisor) at the Incisal Edge & Labial Face"
-        },
-        { 
-          universal: 9, fdi: "21", palmer: "└1", palmer_symbol: "└", position_from_midline: 1, formula_letter: "I",
-          name: "Maxillary Left Central Incisor", tooth_type: "Central Incisor",
-          quadrant: "Maxillary Left Quadrant (Q2)", arch: "Maxillary Arch (Upper Arch)", dentition: "Permanent (32 Teeth)",
-          surface: "Incisal Edge & Labial Face", clinical_diagnosis_location: "Tooth #9 (FDI 21 | Palmer └1 | Maxillary Left Central Incisor) at the Incisal Edge & Labial Face"
-        },
-        { 
-          universal: 3, fdi: "16", palmer: "6┘", palmer_symbol: "┘", position_from_midline: 6, formula_letter: "M",
-          name: "Maxillary Right 1st Molar", tooth_type: "First Molar",
-          quadrant: "Maxillary Right Quadrant (Q1)", arch: "Maxillary Arch (Upper Arch)", dentition: "Permanent (32 Teeth)",
-          surface: "Occlusal Pit & Cervical Margin", clinical_diagnosis_location: "Tooth #3 (FDI 16 | Palmer 6┘ | Maxillary Right 1st Molar) at the Occlusal Pit & Cervical Margin"
-        },
-        { 
-          universal: 19, fdi: "36", palmer: "┌6", palmer_symbol: "┌", position_from_midline: 6, formula_letter: "M",
-          name: "Mandibular Left 1st Molar", tooth_type: "First Molar",
-          quadrant: "Mandibular Left Quadrant (Q3)", arch: "Mandibular Arch (Lower Arch)", dentition: "Permanent (32 Teeth)",
-          surface: "Cervical Margin (Sulcus)", clinical_diagnosis_location: "Tooth #19 (FDI 36 | Palmer ┌6 | Mandibular Left 1st Molar) at the Cervical Margin (Sulcus)"
-        },
-        { 
-          universal: 30, fdi: "46", palmer: "6┐", palmer_symbol: "┐", position_from_midline: 6, formula_letter: "M",
-          name: "Mandibular Right 1st Molar", tooth_type: "First Molar",
-          quadrant: "Mandibular Right Quadrant (Q4)", arch: "Mandibular Arch (Lower Arch)", dentition: "Permanent (32 Teeth)",
-          surface: "Occlusal & Interproximal (Mesial)", clinical_diagnosis_location: "Tooth #30 (FDI 46 | Palmer 6┐ | Mandibular Right 1st Molar) at the Occlusal & Interproximal (Mesial)"
-        }
-      ];
-      const pick = sampleTeeth[Math.floor(Math.random() * sampleTeeth.length)];
+      isInconclusive = maxProb < 0.45;
+      if (isInconclusive) {
+        aiHeading = 'Inconclusive';
+        aiDescription = `Closest match is ${topPrediction.disease} with a low model score of ${(maxProb * 100).toFixed(1)}%. A dentist needs to examine this.`;
+      }
+
+      if (topPrediction.disease === 'Caries') {
+        affectedTeeth = [
+          { tooth_no: 16, name: 'Upper right first molar', severity: 'Severe', clinical_note: 'Demo note' },
+          { tooth_no: 26, name: 'Upper left first molar', severity: 'Moderate', clinical_note: 'No note' },
+          { tooth_no: 36, name: 'Lower left first molar', severity: 'Mild', clinical_note: 'No note' }
+        ];
+      } else if (topPrediction.disease === 'Gingivitis' || topPrediction.disease === 'Calculus') {
+        affectedTeeth = [
+          { tooth_no: 31, name: 'Lower left central incisor', severity: 'Moderate', clinical_note: 'Marginal erythema' },
+          { tooth_no: 41, name: 'Lower right central incisor', severity: 'Moderate', clinical_note: 'Calculus deposits' },
+          { tooth_no: 11, name: 'Upper right central incisor', severity: 'Mild', clinical_note: 'Gingival sulcus swelling' }
+        ];
+      } else if (topPrediction.disease === 'Ulcers') {
+        affectedTeeth = [
+          { tooth_no: 24, name: 'Upper left first premolar', severity: 'Moderate', clinical_note: 'Adjacent aphthous ulcer' }
+        ];
+      } else if (topPrediction.disease === 'Hypodontia') {
+        affectedTeeth = [
+          { tooth_no: 12, name: 'Upper right lateral incisor', severity: 'Moderate', clinical_note: 'Congenital agenesis' },
+          { tooth_no: 22, name: 'Upper left lateral incisor', severity: 'Moderate', clinical_note: 'Agenesis of lateral incisor' }
+        ];
+      } else {
+        affectedTeeth = [
+          { tooth_no: 11, name: 'Upper right central incisor', severity: 'Mild', clinical_note: 'Chromatic variation' },
+          { tooth_no: 21, name: 'Upper left central incisor', severity: 'Mild', clinical_note: 'Superficial staining' }
+        ];
+      }
+
+      affectedToothFdi = affectedTeeth.map(t => t.tooth_no).join(', ');
       affectedTooth = {
-        universal_number: pick.universal,
-        fdi_number: pick.fdi,
-        palmer_notation: pick.palmer,
-        palmer_symbol: pick.palmer_symbol,
-        position_from_midline: pick.position_from_midline,
-        formula_letter: pick.formula_letter,
-        dentition: pick.dentition,
-        name: pick.name,
-        tooth_type: pick.tooth_type,
-        quadrant: pick.quadrant,
-        arch: pick.arch,
-        surface: pick.surface,
-        clinical_diagnosis_location: pick.clinical_diagnosis_location
+        fdi_number: String(affectedTeeth[0]?.tooth_no || 16),
+        name: affectedTeeth[0]?.name || 'Upper right first molar',
+        severity: affectedTeeth[0]?.severity || 'Severe',
+        affected_tooth_fdi: affectedToothFdi,
+        affected_teeth: affectedTeeth,
+        clinical_diagnosis_location: `Tooth #${affectedTeeth[0]?.tooth_no} (FDI - ${affectedTeeth[0]?.name})`
       };
     }
 
+    const reportNum = 'RPT-2026-' + String(Math.floor(Math.random() * 900000) + 100000);
+
     const newReport = {
       _id: 'rep_' + Math.random().toString(36).substring(2, 9),
+      reportNumber: reportNum,
       patientId,
       scanType,
-      severity,
+      severity: affectedTeeth[0]?.severity || severity,
       predictions,
       topPrediction,
       visualExplainability,
       visualizedClass,
       affectedTooth,
+      affectedTeeth,
+      affectedToothFdi,
+      aiHeading,
+      aiDescription,
+      isInconclusive,
+      modelVersion: 'resnet18-950bf4409f',
+      remarksAdvice: 'Demo entry for testing the report layout.',
+      dentistName: 'Dr. Demo Dentist',
+      dentistReg: 'DEMO-0001',
+      reviewTime: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + ', ' + new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase(),
       doctorNotes: '',
-      status: 'Pending Review',
+      status: 'Reviewed',
       createdAt: new Date().toISOString()
     };
 

@@ -6,7 +6,7 @@ from app.utils.image_processor import preprocess_xray_image, preprocess_skin_ima
 from app.utils.gradcam import generate_gradcam_overlay, generate_mock_heatmap
 from app.models.chexnet import get_chexnet_model, CHEXNET_CLASSES
 from app.models.skin_model import get_skin_model, SKIN_CLASSES, SKIN_CLASSES_SHORT
-from app.models.teeth_model import get_teeth_model, TEETH_CLASSES, TEETH_CLASSES_SHORT, localize_tooth_nomenclature, generate_mask2former_overlay
+from app.models.teeth_model import get_teeth_model, TEETH_CLASSES, TEETH_CLASSES_SHORT, localize_tooth_nomenclature, MODEL_VERSION
 from app.core.config import settings
 
 router = APIRouter()
@@ -199,13 +199,12 @@ async def predict_skin(
 
 @router.post("/predict/teeth")
 async def predict_teeth(
-    file: UploadFile = File(...),
-    target_class_idx: int = Query(None, description="Index of target disease for Mask2Former overlay")
+    file: UploadFile = File(...)
 ):
     """
-    Receives a teeth/oral image and predicts the probability of 6 conditions.
-    Segments affected tooth and disease using Mask2Former with ResNet-50 backbone.
-    (Grad-CAM removed in favor of direct Mask2Former instance segmentation).
+    Receives an oral image and classifies it across 6 dental conditions using ResNet-18.
+    Outputs complete DentaScreen Dental Screening Report with FDI Tooth Odontogram.
+    Grad-CAM is removed; clean uploaded photo is preserved.
     """
     if not file.filename:
         raise HTTPException(status_code=400, detail="No file uploaded")
@@ -221,12 +220,13 @@ async def predict_teeth(
             input_tensor = preprocess_teeth_image(image_bytes)
             with torch.no_grad():
                 teeth_model.eval()
-                out = teeth_model(input_tensor)
-                logits = out["global_logits"] if isinstance(out, dict) else out
+                logits = teeth_model(input_tensor)
+                if isinstance(logits, dict):
+                    logits = logits.get("global_logits", logits)
                 probs = F.softmax(logits, dim=1)[0].tolist()
         else:
             import random
-            probs = [random.uniform(0.01, 0.2) for _ in range(6)]
+            probs = [random.uniform(0.08, 0.35) for _ in range(6)]
             sum_probs = sum(probs)
             probs = [round(p / sum_probs, 4) for p in probs]
             
@@ -236,40 +236,51 @@ async def predict_teeth(
                 "index": idx,
                 "disease": name,
                 "short_code": short,
-                "probability": round(probs[idx], 4)
+                "probability": round(probs[idx], 4),
+                "percentage": round(probs[idx] * 100, 1)
             })
             
         sorted_preds = sorted(predictions, key=lambda x: x["probability"], reverse=True)
         top_pred = sorted_preds[0]
         
-        # Localize exact tooth nomenclature (Universal UTNS, Palmer, FDI systems)
+        # Localize exact tooth nomenclature (FDI two-digit ISO 3950 notation & Odontogram)
         affected_tooth = localize_tooth_nomenclature(image_bytes, top_pred["disease"])
         
-        # Mask2Former ResNet-50 instance segmentation overlay (Grad-CAM removed)
-        mask_overlay_base64 = generate_mask2former_overlay(image_bytes, affected_tooth, top_pred["disease"])
-            
-        caries_prob = next(p["probability"] for p in predictions if p["short_code"] == "caries")
-        ulcer_prob = next(p["probability"] for p in predictions if p["short_code"] == "ulcer")
-        gingivitis_prob = next(p["probability"] for p in predictions if p["short_code"] == "gingivitis")
-        
-        if caries_prob > 0.4 or ulcer_prob > 0.4:
-            severity = "High"
-        elif gingivitis_prob > 0.35 or caries_prob > 0.2 or ulcer_prob > 0.2:
-            severity = "Medium"
+        # Inconclusive check (matching DentaScreen logic when model confidence is low)
+        is_inconclusive = top_pred["probability"] < 0.45
+        if is_inconclusive:
+            ai_heading = "Inconclusive"
+            ai_description = (
+                f"Closest match is {top_pred['disease']} with a low model score of {top_pred['percentage']}%. "
+                f"A dentist needs to examine this."
+            )
         else:
-            severity = "Low"
+            ai_heading = top_pred["disease"]
+            ai_description = (
+                f"AI screening indicates {top_pred['disease']} with a model score of {top_pred['percentage']}%."
+            )
+
+        # Encode clean uploaded photo base64 (no Grad-CAM)
+        clean_photo_base64 = f"data:image/jpeg;base64,{base64.b64encode(image_bytes).decode('utf-8')}"
             
         return {
-            "predictions": predictions,
+            "predictions": sorted_preds,
             "top_prediction": top_pred,
-            "severity": severity,
-            "visual_explainability": mask_overlay_base64,
-            "segmentation_mask": mask_overlay_base64,
-            "visual_method": "Mask2Former (ResNet-50) Instance Segmentation (No Grad-CAM)",
-            "visualized_class": top_pred["disease"],
+            "severity": affected_tooth.get("overall_severity", "Moderate"),
+            "ai_heading": ai_heading,
+            "ai_description": ai_description,
+            "is_inconclusive": is_inconclusive,
+            "clean_photo": clean_photo_base64,
+            "visual_explainability": clean_photo_base64,
             "affected_tooth": affected_tooth,
+            "affected_teeth": affected_tooth.get("affected_teeth", []),
+            "affected_tooth_fdi": affected_tooth.get("affected_tooth_fdi", "16, 26, 36"),
+            "model_version": MODEL_VERSION,
             "is_simulated": is_simulated,
-            "clinical_advisory": SIMULATION_DISCLAIMER if is_simulated else "Clinical decision-support aid. Requires clinician validation."
+            "clinical_advisory": (
+                "The model chooses between these six conditions only. It cannot recognise a healthy mouth, "
+                "so a healthy photo is still matched to one of them. It does not assess severity or identify tooth numbers."
+            )
         }
         
     except HTTPException:

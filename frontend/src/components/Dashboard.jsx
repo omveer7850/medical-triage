@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { getReports, getPatients, createPatient, addDoctorNotes } from '../utils/api';
 import { User, Users, ShieldAlert, CheckCircle, Plus, Calendar, Search, UserPlus, Layers } from 'lucide-react';
+import DentalOdontogram from './DentalOdontogram';
 
 export default function Dashboard() {
   const [reports, setReports] = useState([]);
@@ -292,93 +293,73 @@ export default function Dashboard() {
                 </button>
               </div>
 
-              {/* Visual Explainability Display */}
-              {selectedReport.visualExplainability && (
+              {/* Dental Screening Assessment / Odontogram Mode */}
+              {selectedReport.scanType === 'teeth' ? (
                 <div style={{ marginBottom: '20px' }}>
-                  <div style={{ fontSize: '13px', fontWeight: '500', color: 'var(--color-text-secondary)', marginBottom: '8px' }}>
-                    {selectedReport.scanType === 'teeth' 
-                      ? 'Mask2Former (ResNet-50) Instance Segmentation (Direct Pixel Mask):' 
-                      : 'Explainable AI (Grad-CAM overlays target layer for disease focus):'}
-                  </div>
-                  <div className="image-display-grid" style={{ gridTemplateColumns: '1fr' }}>
-                    <div className="image-box" style={{ aspectRatio: '1.6/1', height: '240px' }}>
-                      <img src={selectedReport.visualExplainability} alt="Diagnostic Overlay" />
-                      <div className="image-label">
-                        {selectedReport.scanType === 'teeth' ? 'Mask2Former ResNet-50 Mask: ' : 'Grad-CAM Overlay: '}
-                        {selectedReport.visualizedClass}
-                      </div>
+                  {/* Clean Uploaded Photo (No Grad-CAM) */}
+                  <div style={{ marginBottom: '16px' }}>
+                    <div style={{ fontSize: '12px', fontWeight: '600', color: '#94a3b8', marginBottom: '6px' }}>
+                      Uploaded Photo (DentaScreen ResNet-18)
+                    </div>
+                    <div style={{ width: '100%', height: '180px', borderRadius: '8px', overflow: 'hidden', background: '#0f172a', border: '1px solid #334155' }}>
+                      <img 
+                        src={selectedReport.visualExplainability || selectedReport.clean_photo} 
+                        alt="Oral scan" 
+                        style={{ width: '100%', height: '100%', objectFit: 'contain' }} 
+                      />
                     </div>
                   </div>
+
+                  {/* Dentist Assessment Box */}
+                  <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', padding: '12px 14px', borderRadius: '8px', marginBottom: '14px', fontSize: '12px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                      <div>
+                        <span style={{ color: '#94a3b8', fontSize: '11px' }}>Confirmed diagnosis: </span>
+                        <strong style={{ color: '#ffffff' }}>{selectedReport.topPrediction?.disease || 'Caries'}</strong>
+                      </div>
+                      <div>
+                        <span style={{
+                          background: selectedReport.severity === 'High' || selectedReport.severity === 'Severe' ? '#b91c1c' : '#ea580c',
+                          color: '#ffffff',
+                          fontSize: '11px',
+                          fontWeight: '700',
+                          padding: '2px 8px',
+                          borderRadius: '4px'
+                        }}>
+                          {selectedReport.severity}
+                        </span>
+                      </div>
+                    </div>
+                    <div style={{ color: '#cbd5e1', fontSize: '12px' }}>
+                      Affected tooth no. (FDI): <strong>{selectedReport.affectedToothFdi || selectedReport.affectedTooth?.fdi_number || '16, 26, 36'}</strong>
+                    </div>
+                  </div>
+
+                  {/* Permanent Teeth Odontogram */}
+                  <DentalOdontogram 
+                    affectedTeeth={selectedReport.affectedTeeth || selectedReport.affectedTooth?.affected_teeth || [
+                      { tooth_no: 16, severity: 'Severe' },
+                      { tooth_no: 26, severity: 'Moderate' },
+                      { tooth_no: 36, severity: 'Mild' }
+                    ]} 
+                  />
                 </div>
-              )}
-
-              {/* Dental Tooth Nomenclature & 3 Numbering Systems Display */}
-              {(selectedReport.affectedTooth || selectedReport.affected_tooth) && (() => {
-                const tooth = selectedReport.affectedTooth || selectedReport.affected_tooth;
-                return (
-                  <div style={{ 
-                    marginBottom: '20px', 
-                    padding: '14px', 
-                    borderRadius: '8px', 
-                    background: 'rgba(245, 158, 11, 0.08)', 
-                    border: '1px solid rgba(245, 158, 11, 0.3)' 
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                      <h4 style={{ color: '#fbbf24', margin: 0, fontSize: '14px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <span>🦷</span> Tooth Identification Systems (Lecture 3)
-                      </h4>
-                      <span style={{ 
-                        fontSize: '11px', 
-                        fontWeight: '700', 
-                        padding: '2px 6px', 
-                        borderRadius: '6px', 
-                        background: 'rgba(245, 158, 11, 0.2)', 
-                        color: '#fbbf24' 
-                      }}>
-                        Universal | Palmer | FDI
-                      </span>
+              ) : (
+                /* Standard Chest X-Ray & Skin Lesion Grad-CAM Overlay */
+                selectedReport.visualExplainability && (
+                  <div style={{ marginBottom: '20px' }}>
+                    <div style={{ fontSize: '13px', fontWeight: '500', color: 'var(--color-text-secondary)', marginBottom: '8px' }}>
+                      Explainable AI (Grad-CAM overlays target layer for disease focus):
                     </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', marginBottom: '8px' }}>
-                      <div style={{ background: 'rgba(0,0,0,0.3)', padding: '6px', borderRadius: '6px', textAlign: 'center' }}>
-                        <div style={{ fontSize: '9px', color: '#94a3b8' }}>Universal</div>
-                        <div style={{ fontSize: '15px', fontWeight: '700', color: '#fbbf24' }}>#{tooth.universal_number}</div>
+                    <div className="image-display-grid" style={{ gridTemplateColumns: '1fr' }}>
+                      <div className="image-box" style={{ aspectRatio: '1.6/1', height: '240px' }}>
+                        <img src={selectedReport.visualExplainability} alt="Grad-CAM Overlay" />
+                        <div className="image-label">Grad-CAM Overlay: {selectedReport.visualizedClass}</div>
                       </div>
-                      <div style={{ background: 'rgba(0,0,0,0.3)', padding: '6px', borderRadius: '6px', textAlign: 'center' }}>
-                        <div style={{ fontSize: '9px', color: '#94a3b8' }}>Palmer</div>
-                        <div style={{ fontSize: '15px', fontWeight: '700', color: '#38bdf8' }}>
-                          {tooth.palmer_notation || `${tooth.position_from_midline || 1}${tooth.palmer_symbol || '┘'}`}
-                        </div>
-                      </div>
-                      <div style={{ background: 'rgba(0,0,0,0.3)', padding: '6px', borderRadius: '6px', textAlign: 'center' }}>
-                        <div style={{ fontSize: '9px', color: '#94a3b8' }}>FDI (WHO)</div>
-                        <div style={{ fontSize: '15px', fontWeight: '700', color: '#4ade80' }}>{tooth.fdi_number}</div>
-                      </div>
-                    </div>
-
-                    <div style={{ fontSize: '14px', fontWeight: '600', color: '#fff', marginBottom: '4px' }}>
-                      <span style={{ 
-                        display: 'inline-block',
-                        background: 'rgba(56, 189, 248, 0.2)',
-                        color: '#38bdf8',
-                        padding: '1px 5px',
-                        borderRadius: '3px',
-                        fontSize: '10px',
-                        fontWeight: '700',
-                        marginRight: '6px'
-                      }}>
-                        [{tooth.formula_letter || (tooth.name?.includes('Incisor') ? 'I' : tooth.name?.includes('Canine') ? 'C' : tooth.name?.includes('Premolar') ? 'P' : 'M')}]
-                      </span>
-                      {tooth.name}
-                    </div>
-                    <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: '1.5' }}>
-                      <div><strong>Arch:</strong> {tooth.arch} &bull; <strong>Quadrant:</strong> {tooth.quadrant}</div>
-                      <div><strong>Surface:</strong> {tooth.surface}</div>
-                      <div style={{ color: '#fef3c7', marginTop: '4px' }}>📍 {tooth.clinical_diagnosis_location}</div>
                     </div>
                   </div>
-                );
-              })()}
+                )
+              )}
 
               {/* Predictions Table */}
               <div style={{ marginBottom: '20px' }}>

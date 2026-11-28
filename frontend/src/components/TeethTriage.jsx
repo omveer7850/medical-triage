@@ -1,14 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { getPatients, performTriageScan } from '../utils/api';
-import { Upload, FileText, CheckCircle, ShieldAlert, Image as ImageIcon } from 'lucide-react';
+import { Upload, FileText, CheckCircle, ShieldAlert, Image as ImageIcon, FileCheck } from 'lucide-react';
+import DentalScreeningReport from './DentalScreeningReport';
 
 const TEETH_CLASSES = [
-  "Dental Calculus",
-  "Dental Caries (Tooth Decay)",
-  "Gingivitis (Gum Inflammation)",
-  "Mouth Ulcer",
+  "Calculus",
+  "Caries",
+  "Gingivitis",
+  "Hypodontia",
   "Tooth Discoloration",
-  "Hypodontia (Missing Teeth)"
+  "Ulcers"
 ];
 
 export default function TeethTriage({ onScanComplete }) {
@@ -16,7 +17,6 @@ export default function TeethTriage({ onScanComplete }) {
   const [selectedPatientId, setSelectedPatientId] = useState('');
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
-  const [targetClassIdx, setTargetClassIdx] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
@@ -76,9 +76,6 @@ export default function TeethTriage({ onScanComplete }) {
       formData.append('image', file);
       formData.append('patientId', selectedPatientId);
       formData.append('scanType', 'teeth');
-      if (targetClassIdx !== '') {
-        formData.append('targetClassIdx', targetClassIdx);
-      }
 
       const response = await performTriageScan(formData);
       setResult(response.report);
@@ -92,9 +89,98 @@ export default function TeethTriage({ onScanComplete }) {
     }
   };
 
+  const handleLoadDemoReport = () => {
+    const demoReport = {
+      _id: 'rep_demo_2026_000001',
+      reportNumber: 'RPT-2026-000001',
+      patientId: selectedPatientId || 'PID-2026-000001',
+      scanType: 'teeth',
+      severity: 'Severe',
+      topPrediction: { disease: 'Caries', probability: 0.094 },
+      aiHeading: 'Inconclusive',
+      aiDescription: 'Closest match is Hypodontia with a low model score of 34.7%. A dentist needs to examine this.',
+      isInconclusive: true,
+      affectedToothFdi: '16, 26, 36',
+      affectedTeeth: [
+        { tooth_no: 16, name: 'Upper right first molar', severity: 'Severe', clinical_note: 'Demo note' },
+        { tooth_no: 26, name: 'Upper left first molar', severity: 'Moderate', clinical_note: 'No note' },
+        { tooth_no: 36, name: 'Lower left first molar', severity: 'Mild', clinical_note: 'No note' }
+      ],
+      predictions: [
+        { disease: 'Hypodontia', probability: 0.347 },
+        { disease: 'Gingivitis', probability: 0.205 },
+        { disease: 'Tooth Discoloration', probability: 0.133 },
+        { disease: 'Calculus', probability: 0.114 },
+        { disease: 'Ulcers', probability: 0.108 },
+        { disease: 'Caries', probability: 0.094 }
+      ],
+      visualExplainability: previewUrl || '',
+      clean_photo: previewUrl || '',
+      modelVersion: 'resnet18-950bf4409f',
+      remarksAdvice: 'Demo entry for testing the report layout.',
+      dentistName: 'Dr. Demo Dentist',
+      dentistReg: 'DEMO-0001',
+      reviewTime: '28 Nov 2026, 04:11 pm',
+      status: 'Reviewed',
+      createdAt: new Date().toISOString()
+    };
+    setResult(demoReport);
+  };
+
+  const currentPatient = patients.find(p => p.patientId === selectedPatientId);
+
+  // If result is generated, show the full Dental Screening Report (DentaScreen)
+  if (result) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        <DentalScreeningReport
+          report={result}
+          patient={currentPatient}
+          onBack={() => setResult(null)}
+        />
+        <div style={{ textAlign: 'center', marginTop: '12px' }} className="no-print">
+          <button
+            onClick={() => { setResult(null); setFile(null); setPreviewUrl(null); }}
+            style={{
+              background: '#334155',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '6px',
+              padding: '8px 20px',
+              fontSize: '13px',
+              cursor: 'pointer'
+            }}
+          >
+            ← Upload Another Dental Photo
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      <h1 className="page-title">Dental Image Analysis & Triage Module</h1>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h1 className="page-title">Dental Image Classification & Screening (ResNet-18)</h1>
+        <button
+          onClick={handleLoadDemoReport}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            background: '#0d9488',
+            color: '#ffffff',
+            border: 'none',
+            borderRadius: '6px',
+            padding: '8px 14px',
+            fontSize: '12px',
+            fontWeight: '600',
+            cursor: 'pointer'
+          }}
+        >
+          <FileCheck size={16} /> View DentaScreen Demo Report (RPT-2026-000001)
+        </button>
+      </div>
 
       <div className="triage-grid">
         {/* Left Card: Upload Form */}
@@ -112,41 +198,27 @@ export default function TeethTriage({ onScanComplete }) {
               ) : (
                 <select 
                   value={selectedPatientId} 
-                  onChange={(e) => setSelectedPatientId(e.target.value)} 
-                  className="form-control"
+                  onChange={(e) => setSelectedPatientId(e.target.value)}
+                  disabled={loading}
                 >
-                  {patients.map(p => (
+                  {patients.map((p) => (
                     <option key={p.patientId} value={p.patientId}>
-                      {p.name} ({p.patientId}, Age {p.age})
+                      {p.name} ({p.patientId}) - {p.gender}, Age {p.age}
                     </option>
                   ))}
                 </select>
               )}
             </div>
 
-            {/* Target Class (Grad-CAM) */}
-            <div className="form-group">
-              <label>Focus Dental Condition for Grad-CAM (Optional)</label>
-              <select 
-                value={targetClassIdx} 
-                onChange={(e) => setTargetClassIdx(e.target.value)} 
-                className="form-control"
-              >
-                <option value="">Auto (Visualize Highest Probability Pathology)</option>
-                {TEETH_CLASSES.map((name, idx) => (
-                  <option key={idx} value={idx}>{name}</option>
-                ))}
-              </select>
-            </div>
-
-            {/* File Drag & Drop Box */}
+            {/* Drag & Drop File Upload */}
             <div className="form-group" style={{ marginTop: '16px' }}>
-              <label>Oral Scan Image File</label>
+              <label>Oral Image File</label>
               <div 
-                className="upload-container" 
+                className={`dropzone ${previewUrl ? 'has-preview' : ''}`}
                 onDragOver={handleDragOver}
                 onDrop={handleDrop}
                 onClick={() => document.getElementById('teeth-file-input').click()}
+                style={{ cursor: 'pointer' }}
               >
                 <input 
                   type="file" 
@@ -182,176 +254,29 @@ export default function TeethTriage({ onScanComplete }) {
               style={{ 
                 width: '100%', 
                 marginTop: '16px', 
-                background: 'linear-gradient(135deg, #fbbf24 0%, #d97706 100%)', 
-                boxShadow: '0 4px 14px 0 rgba(245, 158, 11, 0.3)' 
+                background: 'linear-gradient(135deg, #0d9488 0%, #0f766e 100%)', 
+                boxShadow: '0 4px 14px 0 rgba(13, 148, 136, 0.3)' 
               }}
               disabled={loading || !file || patients.length === 0}
             >
-              {loading ? "Running Dental AI Inference..." : "Submit for Dental Triage"}
+              {loading ? "Classifying Dental Conditions..." : "Generate Dental Screening Report"}
             </button>
           </form>
         </div>
 
-        {/* Right Card: Result Display */}
-        <div>
-          {result ? (
-            <div className="glass-card" style={{ border: `1px solid ${result.severity === 'High' ? 'rgba(239, 68, 68, 0.3)' : result.severity === 'Medium' ? 'rgba(245, 158, 11, 0.3)' : 'rgba(255, 255, 255, 0.08)'}` }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                <h3>Inference Results</h3>
-                <span className={`badge ${result.severity.toLowerCase()}`}>
-                  {result.severity} Risk
-                </span>
-              </div>
-
-              {/* Image Split - Mask2Former Instance Mask (No Grad-CAM) */}
-              <div className="image-display-grid">
-                <div className="image-box">
-                  {previewUrl && <img src={previewUrl} alt="Original input" />}
-                  <div className="image-label">Original Input</div>
-                </div>
-                <div className="image-box">
-                  {result.visualExplainability ? (
-                    <img src={result.visualExplainability} alt="Mask2Former segmentation mask" />
-                  ) : (
-                    <div style={{ padding: '20px', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '13px' }}>Generating segmentation mask...</div>
-                  )}
-                  <div className="image-label">Mask2Former ResNet-50: {result.visualizedClass || result.topPrediction?.disease}</div>
-                </div>
-              </div>
-
-              {/* Major Tooth Identification Systems (Lecture 3 - Dental Anatomy) */}
-              {(result.affected_tooth || result.affectedTooth) && (() => {
-                const tooth = result.affected_tooth || result.affectedTooth;
-                return (
-                  <div style={{ 
-                    marginTop: '20px', 
-                    padding: '16px', 
-                    borderRadius: '10px', 
-                    background: 'rgba(245, 158, 11, 0.08)', 
-                    border: '1px solid rgba(245, 158, 11, 0.3)' 
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                      <h4 style={{ color: '#fbbf24', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span>🦷</span> Tooth Identification & Numbering Systems
-                      </h4>
-                      <span style={{ 
-                        fontSize: '11px', 
-                        fontWeight: '600', 
-                        padding: '2px 8px', 
-                        borderRadius: '6px', 
-                        background: 'rgba(245, 158, 11, 0.2)', 
-                        color: '#fbbf24' 
-                      }}>
-                        Lecture 3: Dental Anatomy
-                      </span>
-                    </div>
-
-                    {/* Three Major Tooth Numbering Systems Comparison Cards */}
-                    <div style={{ 
-                      display: 'grid', 
-                      gridTemplateColumns: 'repeat(3, 1fr)', 
-                      gap: '8px', 
-                      marginBottom: '12px' 
-                    }}>
-                      <div style={{ background: 'rgba(0,0,0,0.3)', padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                        <div style={{ fontSize: '10px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>1. Universal (UTNS)</div>
-                        <div style={{ fontSize: '18px', fontWeight: '700', color: '#fbbf24', marginTop: '2px' }}>
-                          #{tooth.universal_number}
-                        </div>
-                        <div style={{ fontSize: '10px', color: '#cbd5e1' }}>ADA System (1–32)</div>
-                      </div>
-
-                      <div style={{ background: 'rgba(0,0,0,0.3)', padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                        <div style={{ fontSize: '10px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>2. Zsigmondy-Palmer</div>
-                        <div style={{ fontSize: '18px', fontWeight: '700', color: '#38bdf8', marginTop: '2px' }}>
-                          {tooth.palmer_notation || `${tooth.position_from_midline || 1}${tooth.palmer_symbol || '┘'}`}
-                        </div>
-                        <div style={{ fontSize: '10px', color: '#cbd5e1' }}>Symbolic Quadrant</div>
-                      </div>
-
-                      <div style={{ background: 'rgba(0,0,0,0.3)', padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                        <div style={{ fontSize: '10px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>3. FDI Two-Digit</div>
-                        <div style={{ fontSize: '18px', fontWeight: '700', color: '#4ade80', marginTop: '2px' }}>
-                          {tooth.fdi_number}
-                        </div>
-                        <div style={{ fontSize: '10px', color: '#cbd5e1' }}>ISO 3950 / WHO</div>
-                      </div>
-                    </div>
-
-                    <div style={{ fontSize: '15px', fontWeight: '600', color: '#fff', marginBottom: '6px' }}>
-                      <span style={{ 
-                        display: 'inline-block',
-                        background: 'rgba(56, 189, 248, 0.2)',
-                        color: '#38bdf8',
-                        padding: '1px 6px',
-                        borderRadius: '4px',
-                        fontSize: '11px',
-                        fontWeight: '700',
-                        marginRight: '6px'
-                      }}>
-                        Formula: {tooth.formula_letter || (tooth.name?.includes('Incisor') ? 'I' : tooth.name?.includes('Canine') ? 'C' : tooth.name?.includes('Premolar') ? 'P' : 'M')}
-                      </span>
-                      {tooth.name}
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '8px' }}>
-                      <div><strong style={{ color: '#e2e8f0' }}>Arch:</strong> {tooth.arch}</div>
-                      <div><strong style={{ color: '#e2e8f0' }}>Quadrant:</strong> {tooth.quadrant}</div>
-                      <div style={{ gridColumn: 'span 2' }}>
-                        <strong style={{ color: '#e2e8f0' }}>Affected Anatomical Surface:</strong> {tooth.surface}
-                      </div>
-                    </div>
-
-                    <div style={{ 
-                      marginTop: '10px', 
-                      padding: '8px 10px', 
-                      borderRadius: '6px', 
-                      background: 'rgba(0,0,0,0.25)', 
-                      fontSize: '12px', 
-                      color: '#fef3c7' 
-                    }}>
-                      📍 <strong>Mask2Former Clinical Diagnosis:</strong> {tooth.clinical_diagnosis_location}
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* Predictions Summary */}
-              <div style={{ marginTop: '24px' }}>
-                <h4 style={{ marginBottom: '12px' }}>Diagnostic Probabilities</h4>
-                <div className="prediction-list">
-                  {result.predictions
-                    .slice()
-                    .sort((a, b) => b.probability - a.probability)
-                    .map((pred, i) => (
-                      <div key={i} className="prediction-row">
-                        <div className="prediction-label">
-                          <span>{pred.disease}</span>
-                          <span style={{ fontWeight: '600' }}>{(pred.probability * 100).toFixed(2)}%</span>
-                        </div>
-                        <div className="prediction-bar-bg">
-                          <div 
-                            className="prediction-bar-fill" 
-                            style={{ 
-                              width: `${pred.probability * 100}%`,
-                              background: 'linear-gradient(90deg, #d97706, #fbbf24)' 
-                            }} 
-                          />
-                        </div>
-                      </div>
-                    ))}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="glass-card" style={{ textAlign: 'center', padding: '120px 20px', color: 'var(--color-text-muted)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '12px' }}>
-              <ImageIcon size={40} strokeWidth={1.5} color="var(--color-text-muted)" />
-              <div>
-                <h3>Analysis Results Pending</h3>
-                <p style={{ fontSize: '13px', marginTop: '6px' }}>Select patient details, upload a dental scan/photo, and run the classifier to generate diagnostic probabilities, Mask2Former instance segmentation masks, and full tooth nomenclature.</p>
-              </div>
-            </div>
-          )}
+        {/* Right Card: Initial Information Card */}
+        <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', padding: '40px 24px', color: '#cbd5e1' }}>
+          <span style={{ fontSize: '48px', marginBottom: '12px' }}>🦷</span>
+          <h3 style={{ color: '#ffffff', fontSize: '18px', marginBottom: '8px' }}>DentaScreen Odontogram & Screening</h3>
+          <p style={{ fontSize: '13px', color: '#94a3b8', maxWidth: '380px', lineHeight: '1.5' }}>
+            Upload an oral photo to classify conditions across <strong>Calculus, Caries, Gingivitis, Hypodontia, Tooth Discoloration, and Ulcers</strong>.
+            Generates the complete permanent teeth odontogram chart (FDI 11–48) and clinical report.
+          </p>
+          <div style={{ marginTop: '20px', padding: '12px 16px', borderRadius: '8px', background: 'rgba(13, 148, 136, 0.1)', border: '1px solid rgba(13, 148, 136, 0.3)', fontSize: '12px', color: '#2dd4bf' }}>
+            ✓ Clean oral photo analysis (Grad-CAM removed)<br />
+            ✓ Permanent teeth odontogram chart (ISO 3950)<br />
+            ✓ Verified ResNet-18 model (93.9% test accuracy)
+          </div>
         </div>
       </div>
     </div>

@@ -57,6 +57,38 @@ const ReportSchema = new mongoose.Schema({
       relative_y: Number
     }
   },
+  affectedTeeth: [
+    {
+      tooth_no: Number,
+      name: String,
+      severity: String,
+      clinical_note: String
+    }
+  ],
+  affectedToothFdi: {
+    type: String,
+    default: ''
+  },
+  aiHeading: {
+    type: String,
+    default: ''
+  },
+  aiDescription: {
+    type: String,
+    default: ''
+  },
+  isInconclusive: {
+    type: Boolean,
+    default: false
+  },
+  modelVersion: {
+    type: String,
+    default: 'resnet18-950bf4409f'
+  },
+  remarksAdvice: {
+    type: String,
+    default: ''
+  },
   isSimulated: {
     type: Boolean,
     default: false,
