@@ -283,8 +283,9 @@ const analyzeDentalScan = async (imageFile, targetClassIdx = null) => {
         let _rng = seed;
         const nextRng = () => { _rng = (_rng * 16807 + 11) % 2147483647; return (_rng & 0x7fffffff) / 0x7fffffff; };
 
-        // Score every quadrant for the diagnosed condition
+        // Score every quadrant for the diagnosed condition & detect severity from pixel density
         const quadMetrics = {};
+        const quadSeverities = {};
         const quadNames = ['q1', 'q2', 'q3', 'q4'];
         quadNames.forEach(qn => {
           const qs = stats[qn];
@@ -295,6 +296,19 @@ const analyzeDentalScan = async (imageFile, targetClassIdx = null) => {
           else if (topPrediction.disease === 'Tooth Discoloration') m = qs.brown;
           else m = qs.dark + qs.brown; // Hypodontia
           quadMetrics[qn] = m;
+
+          // Compute severity directly from image lesion density in this quadrant
+          const densityRatio = qs.count > 0 ? m / qs.count : 0;
+          const intensityBoost = stats.variance > 2200 ? 0.03 : 0;
+          const effectiveDensity = densityRatio + intensityBoost;
+
+          if (effectiveDensity >= 0.14) {
+            quadSeverities[qn] = 'Severe';
+          } else if (effectiveDensity >= 0.05) {
+            quadSeverities[qn] = 'Moderate';
+          } else {
+            quadSeverities[qn] = 'Mild';
+          }
         });
 
         // Rank quadrants from most affected to least
@@ -305,7 +319,6 @@ const analyzeDentalScan = async (imageFile, targetClassIdx = null) => {
         // Pick 2-4 teeth from across the arch based on per-quadrant scores
         const disease = topPrediction.disease;
         const notes = CLINICAL_NOTES[disease] || CLINICAL_NOTES['Caries'];
-        const severities = ['Severe', 'Moderate', 'Mild'];
 
         // Determine how many teeth to mark (2 to 4, based on intensity spread)
         const totalMetric = Object.values(quadMetrics).reduce((a, b) => a + b, 0);
@@ -353,12 +366,11 @@ const analyzeDentalScan = async (imageFile, targetClassIdx = null) => {
             const tno = weighted[p];
             if (!usedToothNos.has(tno)) {
               usedToothNos.add(tno);
-              const sevIdx = Math.min(selectedTeeth.length, severities.length - 1);
               const noteIdx = Math.floor(nextRng() * notes.length);
               selectedTeeth.push({
                 tooth_no: tno,
                 name: FDI_TOOTH_NAMES[tno],
-                severity: severities[sevIdx],
+                severity: quadSeverities[qName] || 'Moderate',
                 clinical_note: notes[noteIdx]
               });
             }
@@ -374,12 +386,16 @@ const analyzeDentalScan = async (imageFile, targetClassIdx = null) => {
               selectedTeeth.push({
                 tooth_no: t,
                 name: FDI_TOOTH_NAMES[t],
-                severity: 'Moderate',
+                severity: quadSeverities[rankedQuads[0]] || 'Mild',
                 clinical_note: notes[Math.floor(nextRng() * notes.length)]
               });
             }
           }
         }
+
+        // Sort selectedTeeth by severity rank (Severe > Moderate > Mild) so primaryTooth reflects the worst tooth
+        const sevRank = { Severe: 3, Moderate: 2, Mild: 1 };
+        selectedTeeth.sort((a, b) => (sevRank[b.severity] || 0) - (sevRank[a.severity] || 0));
 
         let affectedTeeth = selectedTeeth;
 

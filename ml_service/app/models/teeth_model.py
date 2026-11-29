@@ -119,15 +119,45 @@ def localize_tooth_nomenclature(image_bytes: bytes, top_disease: str) -> dict:
 
     disease_lower = top_disease.lower()
 
-    # Dynamic quadrant feature analysis
-    quad_scores = {"q1": 0, "q2": 0, "q3": 0, "q4": 0}
+    # Dynamic quadrant feature analysis & image-driven severity detection
+    quad_scores = {"q1": 0.0, "q2": 0.0, "q3": 0.0, "q4": 0.0}
+    quad_severities = {"q1": "Moderate", "q2": "Moderate", "q3": "Moderate", "q4": "Moderate"}
     if img is not None:
         half_h, half_w = h // 2, w // 2
-        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if len(img.shape) == 3 else img
-        quad_scores["q1"] = float(np.std(gray[0:half_h, 0:half_w]))
-        quad_scores["q2"] = float(np.std(gray[0:half_h, half_w:]))
-        quad_scores["q4"] = float(np.std(gray[half_h:, 0:half_w]))
-        quad_scores["q3"] = float(np.std(gray[half_h:, half_w:]))
+        quad_regions = {
+            "q1": img[0:half_h, 0:half_w],
+            "q2": img[0:half_h, half_w:],
+            "q4": img[half_h:, 0:half_w],
+            "q3": img[half_h:, half_w:]
+        }
+        for qn, region in quad_regions.items():
+            if region.size == 0:
+                continue
+            b_ch, g_ch, r_ch = cv2.split(region) if len(region.shape) == 3 else (region, region, region)
+            gray_q = cv2.cvtColor(region, cv2.COLOR_BGR2GRAY) if len(region.shape) == 3 else region
+            total_px = float(gray_q.size)
+            std_q = float(np.std(gray_q))
+
+            if "caries" in disease_lower:
+                ratio = float(np.sum((gray_q < 65) & (r_ch < 80) & (g_ch < 75))) / total_px
+            elif "gingivitis" in disease_lower or "ulcer" in disease_lower:
+                ratio = float(np.sum((r_ch > 135) & (r_ch > g_ch * 1.35) & (r_ch > b_ch * 1.35))) / total_px
+            elif "calculus" in disease_lower:
+                ratio = float(np.sum((r_ch > 130) & (g_ch > 110) & (b_ch < 85))) / total_px
+            elif "discoloration" in disease_lower:
+                ratio = float(np.sum((r_ch > 110) & (g_ch > 80) & (b_ch < 70))) / total_px
+            else:
+                ratio = std_q / 255.0
+
+            quad_scores[qn] = ratio * 100.0 + (std_q * 0.2)
+            effective_density = ratio + (0.03 if std_q > 48.0 else 0.0)
+
+            if effective_density >= 0.14:
+                quad_severities[qn] = "Severe"
+            elif effective_density >= 0.05:
+                quad_severities[qn] = "Moderate"
+            else:
+                quad_severities[qn] = "Mild"
 
     # All 32 permanent teeth by quadrant
     QUAD_TEETH = {
@@ -168,7 +198,6 @@ def localize_tooth_nomenclature(image_bytes: bytes, top_disease: str) -> dict:
     rng = np.random.RandomState(img_hash)
 
     # For each quadrant (most affected first), pick anatomically relevant teeth
-    severities = ["Severe", "Moderate", "Mild"]
     affected_list = []
     used = set()
 
@@ -195,12 +224,11 @@ def localize_tooth_nomenclature(image_bytes: bytes, top_disease: str) -> dict:
             if p < len(pool) and pool[p] not in used:
                 tno = pool[p]
                 used.add(tno)
-                sev_idx = min(len(affected_list), len(severities) - 1)
                 note = notes[rng.randint(0, len(notes))]
                 affected_list.append({
                     "tooth_no": tno,
                     "name": FDI_TOOTH_CATALOG.get(tno, {}).get("name", f"Tooth {tno}"),
-                    "severity": severities[sev_idx],
+                    "severity": quad_severities.get(qname, "Moderate"),
                     "clinical_note": note
                 })
 
@@ -212,10 +240,12 @@ def localize_tooth_nomenclature(image_bytes: bytes, top_disease: str) -> dict:
                 affected_list.append({
                     "tooth_no": t,
                     "name": FDI_TOOTH_CATALOG.get(t, {}).get("name", f"Tooth {t}"),
-                    "severity": "Moderate",
+                    "severity": quad_severities.get(ranked_quads[0], "Mild"),
                     "clinical_note": notes[0]
                 })
 
+    sev_rank = {"Severe": 3, "Moderate": 2, "Mild": 1}
+    affected_list.sort(key=lambda item: sev_rank.get(item["severity"], 0), reverse=True)
     overall_severity = affected_list[0]["severity"] if affected_list else "Moderate"
 
     fdi_string = ", ".join(str(item["tooth_no"]) for item in affected_list)
