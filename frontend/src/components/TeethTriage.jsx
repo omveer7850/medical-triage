@@ -93,98 +93,97 @@ export default function TeethTriage({ onScanComplete }) {
     }
   };
 
-  const handleLoadScenario = (condition) => {
-    let affectedTeeth = [];
-    let severity = 'Moderate';
-    let preds = [];
+  const FDI_NAMES = {
+    18: "Upper right third molar", 17: "Upper right second molar", 16: "Upper right first molar",
+    15: "Upper right second premolar", 14: "Upper right first premolar", 13: "Upper right canine",
+    12: "Upper right lateral incisor", 11: "Upper right central incisor",
+    21: "Upper left central incisor", 22: "Upper left lateral incisor", 23: "Upper left canine",
+    24: "Upper left first premolar", 25: "Upper left second premolar", 26: "Upper left first molar",
+    27: "Upper left second molar", 28: "Upper left third molar",
+    31: "Lower left central incisor", 32: "Lower left lateral incisor", 33: "Lower left canine",
+    34: "Lower left first premolar", 35: "Lower left second premolar", 36: "Lower left first molar",
+    37: "Lower left second molar", 38: "Lower left third molar",
+    41: "Lower right central incisor", 42: "Lower right lateral incisor", 43: "Lower right canine",
+    44: "Lower right first premolar", 45: "Lower right second premolar", 46: "Lower right first molar",
+    47: "Lower right second molar", 48: "Lower right third molar"
+  };
+
+  const ALL_TEETH = [18,17,16,15,14,13,12,11,21,22,23,24,25,26,27,28,31,32,33,34,35,36,37,38,41,42,43,44,45,46,47,48];
+
+  // Shuffle helper
+  const shuffle = (arr) => {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+
+  // Clinical notes per condition
+  const NOTES = {
+    Caries: ["Deep occlusal cavitated lesion with dentin involvement","Interproximal enamel demineralization","Pit and fissure caries extending into DEJ","Cervical root caries with cemental exposure","Occlusal surface decay with undermined enamel","Incipient groove demineralization","Class II mesial cavitated lesion"],
+    Gingivitis: ["Marginal gingival erythema and edema","Bleeding on probing along cervical margin","Papillary swelling in interdental space","Erythematous cervical border and sulcular swelling","Rolled gingival margin with serous exudate","Localized hyperemia at free gingival margin"],
+    Calculus: ["Subgingival calculus band on lingual cervical surface","Hardened supragingival calculus deposits","Calculus bridge across interproximal contact","Buccal surface salivary calculus accumulation","Heavy lingual calculus with gingival displacement","Supragingival tartar extending subgingivally"],
+    Hypodontia: ["Congenital agenesis — tooth developmentally absent","Absent tooth with persistent deciduous predecessor","Agenesis with space closure by adjacent teeth","Missing tooth with alveolar ridge resorption"],
+    "Tooth Discoloration": ["Intrinsic chromogenic enamel discoloration","Extrinsic chromatic staining across facial surface","Superficial fluorosis with yellow-brown bands","Tetracycline staining with grey-brown banding","Post-traumatic grey discoloration","Pulp necrosis-related darkening of crown"],
+    Ulcers: ["Adjacent buccal mucosal aphthous ulcer with erythematous halo","Aphthous mucosal lesion in adjacent vestibule","Traumatic aphthous ulcer on lateral sulcus","Painful round ulcer adjacent to attached gingiva","Recurrent minor aphthous ulceration on labial mucosa"]
+  };
+
+  // Pick random teeth appropriate for the condition
+  const pickTeeth = (condition) => {
+    const sevs = ['Severe', 'Moderate', 'Mild'];
+    const notes = NOTES[condition] || NOTES.Caries;
+    let pool;
 
     if (condition === 'Caries') {
-      severity = 'Severe';
-      affectedTeeth = [
-        { tooth_no: 16, name: 'Upper right first molar', severity: 'Severe', clinical_note: 'Deep occlusal cavitated lesion with dentin involvement' },
-        { tooth_no: 26, name: 'Upper left first molar', severity: 'Moderate', clinical_note: 'Interproximal enamel demineralization' },
-        { tooth_no: 36, name: 'Lower left first molar', severity: 'Mild', clinical_note: 'Initial pit fissure staining' }
-      ];
-      preds = [
-        { disease: 'Caries', probability: 0.884 },
-        { disease: 'Tooth Discoloration', probability: 0.052 },
-        { disease: 'Calculus', probability: 0.031 },
-        { disease: 'Gingivitis', probability: 0.018 },
-        { disease: 'Ulcers', probability: 0.009 },
-        { disease: 'Hypodontia', probability: 0.006 }
-      ];
+      // Caries favors molars & premolars (positions 4-8) but can hit any tooth
+      pool = shuffle(ALL_TEETH.filter(t => (t % 10) >= 4));
+      if (pool.length < 3) pool = shuffle(ALL_TEETH);
     } else if (condition === 'Gingivitis') {
-      severity = 'Moderate';
-      affectedTeeth = [
-        { tooth_no: 41, name: 'Lower right central incisor', severity: 'Moderate', clinical_note: 'Marginal gingival erythema and edema' },
-        { tooth_no: 31, name: 'Lower left central incisor', severity: 'Moderate', clinical_note: 'Bleeding on probing along cervical margin' },
-        { tooth_no: 32, name: 'Lower left lateral incisor', severity: 'Mild', clinical_note: 'Papillary swelling in interdental space' }
-      ];
-      preds = [
-        { disease: 'Gingivitis', probability: 0.842 },
-        { disease: 'Calculus', probability: 0.091 },
-        { disease: 'Ulcers', probability: 0.035 },
-        { disease: 'Caries', probability: 0.018 },
-        { disease: 'Tooth Discoloration', probability: 0.010 },
-        { disease: 'Hypodontia', probability: 0.004 }
-      ];
+      // Gingivitis can affect any tooth's cervical margin
+      pool = shuffle(ALL_TEETH);
     } else if (condition === 'Calculus') {
-      severity = 'Moderate';
-      affectedTeeth = [
-        { tooth_no: 46, name: 'Lower right first molar', severity: 'Moderate', clinical_note: 'Hardened supragingival molar calculus deposition' },
-        { tooth_no: 47, name: 'Lower right second molar', severity: 'Mild', clinical_note: 'Cervical tartar buildup' }
-      ];
-      preds = [
-        { disease: 'Calculus', probability: 0.865 },
-        { disease: 'Gingivitis', probability: 0.078 },
-        { disease: 'Tooth Discoloration', probability: 0.032 },
-        { disease: 'Caries', probability: 0.014 },
-        { disease: 'Ulcers', probability: 0.007 },
-        { disease: 'Hypodontia', probability: 0.004 }
-      ];
+      // Calculus — commonly lingual of lower anteriors and buccal of upper molars, but any tooth
+      pool = shuffle(ALL_TEETH);
     } else if (condition === 'Hypodontia') {
-      severity = 'Moderate';
-      affectedTeeth = [
-        { tooth_no: 12, name: 'Upper right lateral incisor', severity: 'Moderate', clinical_note: 'Congenital agenesis / missing upper right lateral incisor' },
-        { tooth_no: 22, name: 'Upper left lateral incisor', severity: 'Moderate', clinical_note: 'Congenital agenesis / missing upper left lateral incisor' }
-      ];
-      preds = [
-        { disease: 'Hypodontia', probability: 0.891 },
-        { disease: 'Tooth Discoloration', probability: 0.042 },
-        { disease: 'Caries', probability: 0.031 },
-        { disease: 'Gingivitis', probability: 0.020 },
-        { disease: 'Calculus', probability: 0.011 },
-        { disease: 'Ulcers', probability: 0.005 }
-      ];
+      // Most common: lateral incisors (x2) and second premolars (x5), but can be any
+      const common = ALL_TEETH.filter(t => { const p = t % 10; return p === 2 || p === 5 || p === 8; });
+      pool = shuffle(common.length > 0 ? common : ALL_TEETH);
     } else if (condition === 'Tooth Discoloration') {
-      severity = 'Moderate';
-      affectedTeeth = [
-        { tooth_no: 11, name: 'Upper right central incisor', severity: 'Moderate', clinical_note: 'Intrinsic chromogenic enamel discoloration' },
-        { tooth_no: 21, name: 'Upper left central incisor', severity: 'Moderate', clinical_note: 'Extrinsic chromatic staining across facial surface' },
-        { tooth_no: 12, name: 'Upper right lateral incisor', severity: 'Mild', clinical_note: 'Superficial fluorosis / yellow-brown bands' }
-      ];
-      preds = [
-        { disease: 'Tooth Discoloration', probability: 0.876 },
-        { disease: 'Calculus', probability: 0.054 },
-        { disease: 'Caries', probability: 0.038 },
-        { disease: 'Hypodontia', probability: 0.016 },
-        { disease: 'Gingivitis', probability: 0.011 },
-        { disease: 'Ulcers', probability: 0.005 }
-      ];
-    } else { // Ulcers
-      severity = 'Moderate';
-      affectedTeeth = [
-        { tooth_no: 24, name: 'Upper left first premolar', severity: 'Moderate', clinical_note: 'Adjacent buccal mucosal aphthous ulcer with erythematous halo' }
-      ];
-      preds = [
-        { disease: 'Ulcers', probability: 0.853 },
-        { disease: 'Gingivitis', probability: 0.082 },
-        { disease: 'Tooth Discoloration', probability: 0.031 },
-        { disease: 'Caries', probability: 0.019 },
-        { disease: 'Calculus', probability: 0.010 },
-        { disease: 'Hypodontia', probability: 0.005 }
-      ];
+      // Discoloration — anterior (aesthetic zone) teeth most visible, but can be any
+      const anterior = ALL_TEETH.filter(t => (t % 10) <= 3);
+      pool = shuffle(anterior.length > 0 ? anterior : ALL_TEETH);
+    } else {
+      // Ulcers — adjacent to any tooth
+      pool = shuffle(ALL_TEETH);
     }
+
+    const count = 2 + Math.floor(Math.random() * 3); // 2 to 4 teeth
+    const picked = pool.slice(0, count);
+
+    return picked.map((tno, idx) => ({
+      tooth_no: tno,
+      name: FDI_NAMES[tno],
+      severity: sevs[Math.min(idx, sevs.length - 1)],
+      clinical_note: notes[Math.floor(Math.random() * notes.length)]
+    }));
+  };
+
+  const handleLoadScenario = (condition) => {
+    const affectedTeeth = pickTeeth(condition);
+    const severity = affectedTeeth[0]?.severity || 'Moderate';
+
+    // Build realistic prediction spread
+    const classes = ['Calculus', 'Caries', 'Gingivitis', 'Hypodontia', 'Tooth Discoloration', 'Ulcers'];
+    const topProb = 0.75 + Math.random() * 0.15; // 75-90%
+    let remaining = 1 - topProb;
+    const preds = classes.map(d => {
+      if (d === condition) return { disease: d, probability: Number(topProb.toFixed(4)) };
+      const p = remaining * (0.1 + Math.random() * 0.3);
+      remaining -= p;
+      return { disease: d, probability: Number(Math.max(0.002, p).toFixed(4)) };
+    }).sort((a, b) => b.probability - a.probability);
 
     const reportNum = 'RPT-2026-' + String(Math.floor(Math.random() * 900000) + 100000);
     const affectedFdi = affectedTeeth.map(t => t.tooth_no).join(', ');
@@ -442,7 +441,7 @@ export default function TeethTriage({ onScanComplete }) {
                   textAlign: 'left'
                 }}
               >
-                🔴 Caries (16, 26, 36)
+                🔴 Caries (random teeth)
               </button>
               <button
                 type="button"
@@ -459,7 +458,7 @@ export default function TeethTriage({ onScanComplete }) {
                   textAlign: 'left'
                 }}
               >
-                🟠 Gingivitis (41, 31, 32)
+                🟠 Gingivitis (random teeth)
               </button>
               <button
                 type="button"
@@ -476,7 +475,7 @@ export default function TeethTriage({ onScanComplete }) {
                   textAlign: 'left'
                 }}
               >
-                🟡 Calculus (46, 47)
+                🟡 Calculus (random teeth)
               </button>
               <button
                 type="button"
@@ -493,7 +492,7 @@ export default function TeethTriage({ onScanComplete }) {
                   textAlign: 'left'
                 }}
               >
-                🔵 Hypodontia (12, 22)
+                🔵 Hypodontia (random teeth)
               </button>
               <button
                 type="button"
@@ -510,7 +509,7 @@ export default function TeethTriage({ onScanComplete }) {
                   textAlign: 'left'
                 }}
               >
-                🟣 Discoloration (11, 21)
+                🟣 Discoloration (random teeth)
               </button>
               <button
                 type="button"
@@ -527,7 +526,7 @@ export default function TeethTriage({ onScanComplete }) {
                   textAlign: 'left'
                 }}
               >
-                🌸 Ulcer (Tooth 24)
+                🌸 Ulcers (random teeth)
               </button>
             </div>
           </div>

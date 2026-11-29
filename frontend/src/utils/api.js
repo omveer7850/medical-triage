@@ -206,126 +206,182 @@ const analyzeDentalScan = async (imageFile, targetClassIdx = null) => {
         const maxProb = topPrediction.probability;
         const isInconclusive = maxProb < 0.45;
 
-        // DYNAMIC TOOTH LOCALIZATION based on quadrant lesion concentrations
-        // Find which quadrant had the highest lesion density for the top condition
-        let targetQuadrant = 'q1';
-        let highestDensity = -1;
+        // ================================================================
+        // DYNAMIC PER-TOOTH SCORING — any of 32 teeth can be affected
+        // ================================================================
+        // All 32 permanent teeth grouped by quadrant (facing patient)
+        const QUADRANT_TEETH = {
+          q1: [18, 17, 16, 15, 14, 13, 12, 11], // Upper Right
+          q2: [21, 22, 23, 24, 25, 26, 27, 28], // Upper Left
+          q3: [31, 32, 33, 34, 35, 36, 37, 38], // Lower Left
+          q4: [41, 42, 43, 44, 45, 46, 47, 48]  // Lower Right
+        };
 
-        const quadList = [
-          { name: 'q1', stats: stats.q1 },
-          { name: 'q2', stats: stats.q2 },
-          { name: 'q4', stats: stats.q4 },
-          { name: 'q3', stats: stats.q3 }
-        ];
+        // Clinical notes pool per condition (randomly assigned)
+        const CLINICAL_NOTES = {
+          Caries: [
+            "Deep occlusal cavitated lesion with dentin involvement",
+            "Interproximal enamel demineralization",
+            "Pit and fissure caries extending into DEJ",
+            "Cervical root caries with cemental exposure",
+            "Occlusal surface decay with undermined enamel",
+            "Incipient groove demineralization and white spot lesion",
+            "Class II mesial cavitated lesion",
+            "Arrested brown spot lesion with roughened surface",
+            "Extensive coronal destruction requiring endodontic assessment",
+            "Recurrent caries at restoration margin"
+          ],
+          Gingivitis: [
+            "Marginal gingival erythema and edema",
+            "Bleeding on probing along cervical margin",
+            "Papillary swelling in interdental space",
+            "Erythematous cervical border and sulcular swelling",
+            "Rolled gingival margin with serous exudate",
+            "Localized hyperemia at free gingival margin",
+            "Generalized redness of attached gingiva",
+            "Desquamative gingivitis with epithelial sloughing"
+          ],
+          Calculus: [
+            "Subgingival calculus band on lingual cervical surface",
+            "Hardened supragingival calculus deposits",
+            "Calculus bridge across interproximal contact",
+            "Buccal surface salivary calculus accumulation",
+            "Cervical calculus accretion near salivary duct",
+            "Heavy lingual calculus with gingival displacement",
+            "Supragingival tartar extending subgingivally",
+            "Tenacious dark subgingival calculus on root surface"
+          ],
+          Hypodontia: [
+            "Congenital agenesis — tooth developmentally absent",
+            "Absent tooth with persistent deciduous predecessor",
+            "Agenesis with space closure by adjacent teeth",
+            "Missing tooth with alveolar ridge resorption",
+            "Congenital absence confirmed on panoramic radiograph"
+          ],
+          "Tooth Discoloration": [
+            "Intrinsic chromogenic enamel discoloration",
+            "Extrinsic chromatic staining across facial surface",
+            "Superficial fluorosis with yellow-brown bands",
+            "Incisal edge opacity and chromatic defect",
+            "Tetracycline staining with grey-brown banding",
+            "Pulp necrosis-related darkening of crown",
+            "Exogenous tannin staining on labial surface",
+            "Post-traumatic grey discoloration"
+          ],
+          Ulcers: [
+            "Adjacent buccal mucosal aphthous ulcer with erythematous halo",
+            "Aphthous mucosal lesion in adjacent vestibule",
+            "Traumatic aphthous ulcer on lateral sulcus",
+            "Painful round ulcer adjacent to attached gingiva",
+            "Recurrent minor aphthous ulceration on labial mucosa",
+            "Herpetiform cluster of micro-ulcers near gingival margin"
+          ]
+        };
 
-        quadList.forEach(q => {
-          let metric = 0;
-          if (topPrediction.disease === 'Caries') metric = q.stats.dark;
-          else if (topPrediction.disease === 'Gingivitis' || topPrediction.disease === 'Ulcers') metric = q.stats.red;
-          else if (topPrediction.disease === 'Calculus') metric = q.stats.yellow;
-          else metric = q.stats.brown;
+        // Seeded pseudo-random number generator (deterministic per image)
+        const seed = fileHash;
+        let _rng = seed;
+        const nextRng = () => { _rng = (_rng * 16807 + 11) % 2147483647; return (_rng & 0x7fffffff) / 0x7fffffff; };
 
-          if (metric > highestDensity) {
-            highestDensity = metric;
-            targetQuadrant = q.name;
-          }
+        // Score every quadrant for the diagnosed condition
+        const quadMetrics = {};
+        const quadNames = ['q1', 'q2', 'q3', 'q4'];
+        quadNames.forEach(qn => {
+          const qs = stats[qn];
+          let m = 0;
+          if (topPrediction.disease === 'Caries') m = qs.dark;
+          else if (topPrediction.disease === 'Gingivitis' || topPrediction.disease === 'Ulcers') m = qs.red;
+          else if (topPrediction.disease === 'Calculus') m = qs.yellow;
+          else if (topPrediction.disease === 'Tooth Discoloration') m = qs.brown;
+          else m = qs.dark + qs.brown; // Hypodontia
+          quadMetrics[qn] = m;
         });
 
-        // Map target quadrant to anatomically corresponding teeth
-        let affectedTeeth = [];
-        if (topPrediction.disease === 'Caries') {
-          if (targetQuadrant === 'q1') {
-            affectedTeeth = [
-              { tooth_no: 16, name: FDI_TOOTH_NAMES[16], severity: "Severe", clinical_note: "Deep occlusal cavitated lesion with dentin involvement" },
-              { tooth_no: 17, name: FDI_TOOTH_NAMES[17], severity: "Moderate", clinical_note: "Interproximal enamel demineralization" }
-            ];
-          } else if (targetQuadrant === 'q2') {
-            affectedTeeth = [
-              { tooth_no: 26, name: FDI_TOOTH_NAMES[26], severity: "Severe", clinical_note: "Occlusal pit caries and enamel breakdown" },
-              { tooth_no: 25, name: FDI_TOOTH_NAMES[25], severity: "Moderate", clinical_note: "Distal marginal ridge shadow" }
-            ];
-          } else if (targetQuadrant === 'q3') {
-            affectedTeeth = [
-              { tooth_no: 36, name: FDI_TOOTH_NAMES[36], severity: "Severe", clinical_note: "Extensive pit fissure caries" },
-              { tooth_no: 37, name: FDI_TOOTH_NAMES[37], severity: "Mild", clinical_note: "Incipient groove demineralization" }
-            ];
-          } else {
-            affectedTeeth = [
-              { tooth_no: 46, name: FDI_TOOTH_NAMES[46], severity: "Severe", clinical_note: "Cavitated occluso-buccal lesion" },
-              { tooth_no: 45, name: FDI_TOOTH_NAMES[45], severity: "Moderate", clinical_note: "Occlusal fissure staining with softened enamel" }
-            ];
+        // Rank quadrants from most affected to least
+        const rankedQuads = Object.entries(quadMetrics)
+          .sort((a, b) => b[1] - a[1])
+          .map(e => e[0]);
+
+        // Pick 2-4 teeth from across the arch based on per-quadrant scores
+        const disease = topPrediction.disease;
+        const notes = CLINICAL_NOTES[disease] || CLINICAL_NOTES['Caries'];
+        const severities = ['Severe', 'Moderate', 'Mild'];
+
+        // Determine how many teeth to mark (2 to 4, based on intensity spread)
+        const totalMetric = Object.values(quadMetrics).reduce((a, b) => a + b, 0);
+        const spreadRatio = totalMetric > 0 ? quadMetrics[rankedQuads[0]] / totalMetric : 0.5;
+        let numTeeth = spreadRatio > 0.6 ? 2 : spreadRatio > 0.35 ? 3 : 4;
+        // Add variety from file hash
+        numTeeth = Math.max(2, Math.min(4, numTeeth + (fileHash % 3 === 0 ? 1 : 0)));
+
+        // For each quadrant (most-affected first), pick teeth from its pool
+        let selectedTeeth = [];
+        const usedToothNos = new Set();
+
+        for (let qi = 0; qi < rankedQuads.length && selectedTeeth.length < numTeeth; qi++) {
+          const qName = rankedQuads[qi];
+          const pool = [...QUADRANT_TEETH[qName]];
+
+          // For certain diseases, weight tooth types appropriately:
+          // Caries → molars & premolars first; Gingivitis/Calculus → incisors & canines first;
+          // Hypodontia → lateral incisors & 2nd premolars; Discoloration → anterior teeth
+          let weighted = pool;
+          if (disease === 'Caries') {
+            weighted = pool.filter(t => { const p = t % 10; return p >= 4; }); // molars, premolars
+            if (weighted.length === 0) weighted = pool;
+          } else if (disease === 'Gingivitis' || disease === 'Calculus') {
+            weighted = pool.filter(t => { const p = t % 10; return p <= 3; }); // incisors, canines
+            if (weighted.length === 0) weighted = pool;
+          } else if (disease === 'Hypodontia') {
+            weighted = pool.filter(t => { const p = t % 10; return p === 2 || p === 5; }); // lateral incisors, 2nd premolars
+            if (weighted.length === 0) weighted = pool;
+          } else if (disease === 'Tooth Discoloration') {
+            weighted = pool.filter(t => { const p = t % 10; return p <= 3; }); // anterior
+            if (weighted.length === 0) weighted = pool;
           }
-        } else if (topPrediction.disease === 'Gingivitis') {
-          if (targetQuadrant === 'q4' || targetQuadrant === 'q3') {
-            affectedTeeth = [
-              { tooth_no: 41, name: FDI_TOOTH_NAMES[41], severity: "Moderate", clinical_note: "Marginal gingival erythema and edema" },
-              { tooth_no: 31, name: FDI_TOOTH_NAMES[31], severity: "Moderate", clinical_note: "Bleeding on probing along cervical margin" },
-              { tooth_no: 32, name: FDI_TOOTH_NAMES[32], severity: "Mild", clinical_note: "Papillary swelling in interdental space" }
-            ];
-          } else {
-            affectedTeeth = [
-              { tooth_no: 11, name: FDI_TOOTH_NAMES[11], severity: "Moderate", clinical_note: "Erythematous cervical border and sulcular swelling" },
-              { tooth_no: 21, name: FDI_TOOTH_NAMES[21], severity: "Moderate", clinical_note: "Marginal gingivitis with rolled gingival margin" },
-              { tooth_no: 12, name: FDI_TOOTH_NAMES[12], severity: "Mild", clinical_note: "Localized hyperemia" }
-            ];
+          // Ulcers: any tooth (adjacent mucosa)
+
+          // Shuffle using seeded RNG
+          for (let i = weighted.length - 1; i > 0; i--) {
+            const j = Math.floor(nextRng() * (i + 1));
+            [weighted[i], weighted[j]] = [weighted[j], weighted[i]];
           }
-        } else if (topPrediction.disease === 'Calculus') {
-          if (targetQuadrant === 'q4' || targetQuadrant === 'q3') {
-            affectedTeeth = [
-              { tooth_no: 31, name: FDI_TOOTH_NAMES[31], severity: "Moderate", clinical_note: "Subgingival calculus band on lingual cervical surface" },
-              { tooth_no: 41, name: FDI_TOOTH_NAMES[41], severity: "Moderate", clinical_note: "Hardened supragingival calculus deposits" },
-              { tooth_no: 42, name: FDI_TOOTH_NAMES[42], severity: "Mild", clinical_note: "Calculus bridge across interproximal contact" }
-            ];
-          } else if (targetQuadrant === 'q1') {
-            affectedTeeth = [
-              { tooth_no: 16, name: FDI_TOOTH_NAMES[16], severity: "Moderate", clinical_note: "Buccal surface salivary calculus accumulation" },
-              { tooth_no: 17, name: FDI_TOOTH_NAMES[17], severity: "Mild", clinical_note: "Cervical calculus accretion near Stensen's duct" }
-            ];
-          } else {
-            affectedTeeth = [
-              { tooth_no: 26, name: FDI_TOOTH_NAMES[26], severity: "Moderate", clinical_note: "Supragingival molar calculus deposition" },
-              { tooth_no: 27, name: FDI_TOOTH_NAMES[27], severity: "Mild", clinical_note: "Cervical tartar buildup" }
-            ];
-          }
-        } else if (topPrediction.disease === 'Hypodontia') {
-          // Agenesis typically affects lateral incisors (12, 22) or second premolars (15, 25, 35, 45)
-          if (targetQuadrant === 'q1' || targetQuadrant === 'q2') {
-            affectedTeeth = [
-              { tooth_no: 12, name: FDI_TOOTH_NAMES[12], severity: "Moderate", clinical_note: "Congenital agenesis / missing upper right lateral incisor" },
-              { tooth_no: 22, name: FDI_TOOTH_NAMES[22], severity: "Moderate", clinical_note: "Congenital agenesis / missing upper left lateral incisor" }
-            ];
-          } else {
-            affectedTeeth = [
-              { tooth_no: 35, name: FDI_TOOTH_NAMES[35], severity: "Moderate", clinical_note: "Absence of second premolar with persistent deciduous molar" },
-              { tooth_no: 45, name: FDI_TOOTH_NAMES[45], severity: "Moderate", clinical_note: "Agenesis of lower right second premolar" }
-            ];
-          }
-        } else if (topPrediction.disease === 'Tooth Discoloration') {
-          affectedTeeth = [
-            { tooth_no: 11, name: FDI_TOOTH_NAMES[11], severity: "Moderate", clinical_note: "Intrinsic chromogenic enamel discoloration" },
-            { tooth_no: 21, name: FDI_TOOTH_NAMES[21], severity: "Moderate", clinical_note: "Extrinsic chromatic staining across facial surface" },
-            { tooth_no: 12, name: FDI_TOOTH_NAMES[12], severity: "Mild", clinical_note: "Superficial fluorosis / yellow-brown bands" },
-            { tooth_no: 22, name: FDI_TOOTH_NAMES[22], severity: "Mild", clinical_note: "Incisal edge opacity and chromatic defect" }
-          ];
-        } else { // Ulcers
-          if (targetQuadrant === 'q2') {
-            affectedTeeth = [
-              { tooth_no: 24, name: FDI_TOOTH_NAMES[24], severity: "Moderate", clinical_note: "Adjacent buccal mucosal aphthous ulcer with erythematous halo" }
-            ];
-          } else if (targetQuadrant === 'q1') {
-            affectedTeeth = [
-              { tooth_no: 14, name: FDI_TOOTH_NAMES[14], severity: "Moderate", clinical_note: "Aphthous mucosal lesion in adjacent vestibule" }
-            ];
-          } else if (targetQuadrant === 'q3') {
-            affectedTeeth = [
-              { tooth_no: 34, name: FDI_TOOTH_NAMES[34], severity: "Moderate", clinical_note: "Traumatic aphthous ulcer on adjacent lateral sulcus" }
-            ];
-          } else {
-            affectedTeeth = [
-              { tooth_no: 44, name: FDI_TOOTH_NAMES[44], severity: "Moderate", clinical_note: "Painful round ulcer adjacent to attached gingiva" }
-            ];
+
+          // Pick 1–2 teeth from this quadrant
+          const pickCount = qi === 0 ? Math.min(2, numTeeth - selectedTeeth.length) : 1;
+          for (let p = 0; p < pickCount && p < weighted.length && selectedTeeth.length < numTeeth; p++) {
+            const tno = weighted[p];
+            if (!usedToothNos.has(tno)) {
+              usedToothNos.add(tno);
+              const sevIdx = Math.min(selectedTeeth.length, severities.length - 1);
+              const noteIdx = Math.floor(nextRng() * notes.length);
+              selectedTeeth.push({
+                tooth_no: tno,
+                name: FDI_TOOTH_NAMES[tno],
+                severity: severities[sevIdx],
+                clinical_note: notes[noteIdx]
+              });
+            }
           }
         }
+
+        // Fallback: ensure at least 2 teeth
+        if (selectedTeeth.length < 2) {
+          const allTeeth = [].concat(...Object.values(QUADRANT_TEETH));
+          for (const t of allTeeth) {
+            if (!usedToothNos.has(t) && selectedTeeth.length < 2) {
+              usedToothNos.add(t);
+              selectedTeeth.push({
+                tooth_no: t,
+                name: FDI_TOOTH_NAMES[t],
+                severity: 'Moderate',
+                clinical_note: notes[Math.floor(nextRng() * notes.length)]
+              });
+            }
+          }
+        }
+
+        let affectedTeeth = selectedTeeth;
 
         const affectedToothFdi = affectedTeeth.map(t => t.tooth_no).join(', ');
         const primaryTooth = affectedTeeth[0] || { tooth_no: 16, name: FDI_TOOTH_NAMES[16], severity: "Moderate" };
